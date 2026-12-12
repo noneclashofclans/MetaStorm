@@ -9,7 +9,7 @@ const features = [
     text: "Move with arrow keys or click. Video and voice fade in as you approach someone.",
   },
   {
-    title: "Build your own map",
+    title: "Build your own map *",
     text: "Place walls, furniture and portals in a drag-and-drop editor. No code needed.",
   },
   
@@ -108,18 +108,13 @@ export default function Landing() {
               seconds.
             </p>
             <div className="ms-cta-row">
-              <a className="ms-btn" href="#join">
+              <a className="ms-btn" href="/signin">
                 Create a free space
-              </a>
-              <a className="ms-btn ghost glass" href="#spaces">
-                Browse spaces
               </a>
             </div>
           </div>
           <Scene />
         </section>
-
-      
 
         <section id="features" className="ms-section ms-features">
           <h2>Everything a room needs</h2>
@@ -149,7 +144,7 @@ export default function Landing() {
         <section id="join" className="ms-final glass">
           <h2>Ready to walk in?</h2>
           <p>Make your first space for free. Invite anyone with a link.</p>
-          <a className="ms-btn" href="/signup">
+          <a className="ms-btn" href="/signin">
             Create a free space
           </a>
         </section>
@@ -158,7 +153,6 @@ export default function Landing() {
       <footer className="ms-footer glass">
         <span>© {new Date().getFullYear()} MetaStorm</span>
         <span>
-          <a href="#spaces">Spaces</a>
           <a href="#features">Features</a>
           <a href="#how">How it works</a>
         </span>

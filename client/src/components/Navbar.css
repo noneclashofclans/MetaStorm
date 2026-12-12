@@ -66,6 +66,117 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ---------- Account button (in the navbar) ---------- */
+.ms .ms-user-icon {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.2);
+  background: rgba(255,162,74,.16);
+  color: #ffa24a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.ms .ms-user-icon:hover,
+.ms .ms-user-icon.active {
+  background: rgba(255,162,74,.3);
+  border-color: #ffa24a;
+  transform: scale(1.05);
+}
+
+/* ---------- Account panel: drops down from the navbar's right edge ---------- */
+/* .ms .x.glass is more specific than `.ms .glass { position: relative }`, so `fixed` wins */
+.ms .ms-profile-sidepanel.glass {
+  position: fixed;
+  top: 78px;
+  right: max(14px, calc((100vw - 1120px) / 2));
+  width: min(300px, calc(100vw - 20px));
+  padding: 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(40,70,110,.88), rgba(15,35,60,.96));
+  z-index: 110;
+  animation: msPanelIn .18s ease-out;
+}
+@keyframes msPanelIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.ms-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+}
+.ms-profile-avatar {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffa24a;
+  color: #1a1300;
+  font-weight: 700;
+  font-size: 18px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
+}
+.ms-profile-who { min-width: 0; }
+.ms-profile-name {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-profile-badge { font-size: 12px; opacity: .7; text-transform: capitalize; }
+.ms-profile-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.1);
+  color: inherit;
+  cursor: pointer;
+  opacity: .8;
+}
+.ms-profile-close:hover { opacity: 1; background: rgba(255,255,255,.2); }
+
+.ms-profile-info { margin: 14px 0 16px; display: grid; gap: 12px; font-size: 14px; }
+.ms-profile-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.ms-profile-row dt { opacity: .65; flex: none; }
+.ms-profile-row dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+
+.ms button.ms-btn { font: inherit; font-weight: 600; cursor: pointer; }
+.ms button.ms-btn:not(.glass) { border: 0; }
+.ms .ms-profile-sidepanel .ms-btn.small { width: 100%; margin: 0; justify-content: center; text-align: center; }
+.ms-profile-confirm p { margin: 0 0 10px; font-size: 14px; opacity: .85; }
+.ms-profile-actions { display: flex; gap: 8px; }
+
+/* ---------- Show / Hide password (account panel) ---------- */
+.ms-profile-pass { display: inline-flex; align-items: center; gap: 8px; }
+.ms .ms-link-btn {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #ffa24a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ms .ms-link-btn:hover { background: rgba(255,162,74,.18); }
+
+/* ---------- Small screens ---------- */
 @media (max-width: 750px) {
   .ms .ms-nav {
     width: calc(100% - 20px);
@@ -101,8 +212,19 @@
     text-align: center;
     font-size: 16px;
   }
+  .ms .ms-nav nav .ms-user-icon { align-self: flex-start; margin: 4px 6px; }
+
+  /* account panel becomes a bottom sheet so it never covers the menu */
+  .ms .ms-profile-sidepanel.glass {
+    top: auto;
+    bottom: 14px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ms .ms-nav.open nav { animation: none; }
+  .ms .ms-nav.open nav,
+  .ms .ms-profile-sidepanel.glass { animation: none; }
 }

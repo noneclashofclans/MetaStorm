@@ -157,3 +157,72 @@
   .dash-tpls { grid-template-columns: 1fr; }
   .ms .dash-toast.glass { white-space: normal; width: calc(100% - 32px); text-align: center; border-radius: 22px; }
 }
+
+.dash-steps { list-style: none; margin: 14px 0 4px; padding: 0; display: flex; gap: 8px; }
+.dash-steps li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 14px 5px 6px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: rgba(232,244,255,.6);
+  font-size: 14px; font-weight: 600;
+}
+.dash-steps li span {
+  display: grid; place-items: center;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(255,255,255,.14);
+  font-size: 13px;
+}
+.dash-steps li.on { background: rgba(255,162,74,.2); color: #e8f4ff; }
+.dash-steps li.on span, .dash-steps li.done span { background: var(--bolt); color: #1a1300; }
+.dash-steps li.done { color: #e8f4ff; }
+
+.dash-hint { margin: 8px 0 0; font-size: 14px; color: rgba(232,244,255,.65); }
+.dash-hint-top { margin: 14px 0 12px; font-size: 15px; color: rgba(232,244,255,.82); }
+
+.dash-tplgrid { display: grid; gap: 10px; }
+.dash-tplcard {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,.2); border-radius: 16px;
+  background: rgba(255,255,255,.07);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background .2s;
+}
+.dash-tplcard:hover { background: rgba(255,255,255,.14); }
+.dash-tplcard.on { outline: 3px solid var(--bolt); outline-offset: 2px; background: rgba(255,255,255,.16); }
+.dash-tplthumb {
+  flex: none; display: grid; place-items: center;
+  width: 56px; height: 56px; border-radius: 14px; font-size: 28px;
+  background: linear-gradient(135deg, var(--a), var(--b));
+}
+.dash-tpltext { display: grid; gap: 2px; min-width: 0; }
+.dash-tpltext b { font-size: 16px; }
+.dash-tpltext small { font-size: 13px; color: rgba(232,244,255,.72); }
+
+.dash-modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+.ms .dash-modal-actions .ms-btn { flex: 1; margin: 0; text-align: center; }
+
+/* messages */
+.dash-error {
+  margin: 14px 0 0; padding: 10px 14px; border-radius: 14px; font-size: 14px;
+  background: rgba(255,122,107,.16); border: 1px solid rgba(255,122,107,.5); color: #ffd2cb;
+}
+.dash-warn { margin: 16px 0 0; color: rgba(232,244,255,.88); line-height: 1.5; }
+.dash-loading { padding: 56px 0; text-align: center; color: rgba(232,244,255,.75); }
+.dash-error-box { padding: 40px 0; text-align: center; color: #ffd2cb; }
+.dash-error-box p { margin: 0 0 14px; }
+
+/* cards: Enter + Delete side by side */
+.dash-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ms .ms-btn.ghost.dash-danger { color: #ffb0a6 !important; }
+.ms .ms-btn.ghost.dash-danger:hover { background: rgba(255,122,107,.2); }
+
+/* solid delete button in the confirm dialog */
+.ms .ms-btn.dash-delete {
+  background: #ff7a6b; color: #1a0705 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 0 #a8433a;
+}
+.ms .ms-btn.dash-delete:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 0 #a8433a; }
+.ms .ms-btn.dash-delete:active { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 0 #a8433a; }
+.ms .ms-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }

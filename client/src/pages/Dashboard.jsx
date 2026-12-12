@@ -1,38 +1,85 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
 import "../index.css";
 import "./Dashboard.css";
 
-const USER = "user"; // to be changed later
+const API = import.meta.env.VITE_API_URL ?? "/api";
+
 const NAV = [
   { href: "#about", label: "About" },
   { href: "#support", label: "Customer Support" },
 ];
 
+// ids must match the list in server/models/Space.js
 const TEMPLATES = [
-  { id: "lounge", name: "Lounge", icon: "🛋️", from: "#7aa2ff", to: "#ff7a6b" },
-  { id: "classroom", name: "Classroom", icon: "🎓", from: "#5ce1e6", to: "#2b6cff" },
-  { id: "office", name: "Office", icon: "🏢", from: "#ffa24a", to: "#ff6a3d" },
-  { id: "event", name: "Event hall", icon: "🎤", from: "#ff7a6b", to: "#12b8c4" },
+  { id: "classroom", name: "Classroom", icon: "🎓", from: "#5ce1e6", to: "#2b6cff", desc: "Rows of desks, a board, computers and a reading corner." },
+  { id: "office", name: "Office", icon: "🏢", from: "#ffa24a", to: "#ff6a3d", desc: "TV lounge, pantry, phone booths and a game zone." },
+  { id: "event", name: "Event hall", icon: "🎤", from: "#ff7a6b", to: "#12b8c4", desc: "A stage, big screen, seating and networking tables." },
 ];
 
-const SEED = [
-  { id: 1, name: "My First Room", template: "lounge", code: "STORM1", owner: true, online: 0, visited: 2 },
-  { id: 2, name: "Open Study Hall", template: "classroom", code: "LEARN7", owner: false, online: 4, visited: 1 },
-];
-
-const makeCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 const tplOf = (id) => TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
+
+const toTimestamp = (val) => {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  const parsed = Date.parse(val);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+/* ---------- API helper: adds the login token and turns errors into Error(message) ---------- */
+async function api(path, { method = "GET", body } = {}) {
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw Object.assign(
+      new Error("Can't reach the server. Check your connection and try again."),
+      { status: 0 }
+    );
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw Object.assign(
+      new Error(data.message || "Something went wrong. Please try again."),
+      { status: res.status }
+    );
+  }
+  return data;
+}
+
+/* ---------- small pieces ---------- */
 
 function Modal({ title, onClose, children }) {
   return (
-    <div className="dash-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dash-modal glass" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className="dash-overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="dash-modal glass"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="dash-modal-head">
           <h2>{title}</h2>
-          <button className="dash-icon" onClick={onClose} aria-label="Close">✕</button>
+          <button
+            type="button"
+            className="dash-icon"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            ✕
+          </button>
         </div>
         {children}
       </div>
@@ -40,106 +87,303 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-function CreateForm({ onCreate }) {
+/* Create flow: 1) name the space  ->  2) choose a map  ->  create */
+function CreateFlow({ onCreate, onClose }) {
+  const [step, setStep] = useState(1);
   const [name, setName] = useState("");
-  const [tpl, setTpl] = useState("lounge");
+  const [tpl, setTpl] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const cleanName = name.trim();
+
+  const goNext = (e) => {
+    e.preventDefault();
+    if (cleanName) setStep(2);
+  };
+
+  const submit = async () => {
+    if (!tpl || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onCreate({ name: cleanName, template: tpl });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onCreate({ name: name.trim() || "Untitled Space", template: tpl });
-      }}
+    <Modal
+      title={step === 1 ? "Name your space" : "Choose a map"}
+      onClose={onClose}
     >
-      <label className="dash-label" htmlFor="sp-name">Space name</label>
-      <input
-        id="sp-name"
-        className="dash-input"
-        autoFocus
-        value={name}
-        maxLength={40}
-        placeholder="e.g. Friday Hangout"
-        onChange={(e) => setName(e.target.value)}
-      />
-      <span className="dash-label">Template</span>
-      <div className="dash-tpls" role="radiogroup" aria-label="Template">
-        {TEMPLATES.map((t) => (
-          <button
-            type="button"
-            key={t.id}
-            role="radio"
-            aria-checked={tpl === t.id}
-            className={"dash-tpl" + (tpl === t.id ? " on" : "")}
-            onClick={() => setTpl(t.id)}
-          >
-            <span aria-hidden="true">{t.icon}</span>
-            {t.name}
+      <ol className="dash-steps" aria-label="Progress">
+        <li
+          className={step === 1 ? "on" : "done"}
+          aria-current={step === 1 ? "step" : undefined}
+        >
+          <span>1</span> Name
+        </li>
+        <li
+          className={step === 2 ? "on" : ""}
+          aria-current={step === 2 ? "step" : undefined}
+        >
+          <span>2</span> Map
+        </li>
+      </ol>
+
+      {step === 1 ? (
+        <form onSubmit={goNext}>
+          <label className="dash-label" htmlFor="sp-name">
+            Space name
+          </label>
+          <input
+            id="sp-name"
+            className="dash-input"
+            autoFocus
+            value={name}
+            maxLength={40}
+            placeholder="e.g. Friday Hangout"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <p className="dash-hint">
+            This is what you and your members will see on the dashboard.
+          </p>
+          <button className="ms-btn dash-wide" type="submit" disabled={!cleanName}>
+            Next: choose a map
           </button>
-        ))}
-      </div>
-      <button className="ms-btn dash-wide" type="submit">Create space</button>
-    </form>
+        </form>
+      ) : (
+        <div>
+          <p className="dash-hint dash-hint-top">
+            Pick the room for <strong>{cleanName}</strong>.
+          </p>
+          <div className="dash-tplgrid" role="radiogroup" aria-label="Map template">
+            {TEMPLATES.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                role="radio"
+                aria-checked={tpl === t.id}
+                className={"dash-tplcard" + (tpl === t.id ? " on" : "")}
+                onClick={() => setTpl(t.id)}
+              >
+                <span
+                  className="dash-tplthumb"
+                  style={{ "--a": t.from, "--b": t.to }}
+                  aria-hidden="true"
+                >
+                  {t.icon}
+                </span>
+                <span className="dash-tpltext">
+                  <b>{t.name}</b>
+                  <small>{t.desc}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {error && (
+            <p className="dash-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className="dash-modal-actions">
+            <button
+              type="button"
+              className="ms-btn ghost glass dash-sm"
+              onClick={() => setStep(1)}
+              disabled={busy}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className="ms-btn dash-sm"
+              onClick={submit}
+              disabled={!tpl || busy}
+            >
+              {busy ? "Creating…" : "Create space"}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }
 
 function CodeForm({ onJoin }) {
   const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const ok = code.trim().length >= 4;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!ok || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onJoin(code.trim().toUpperCase());
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ok) onJoin(code.trim().toUpperCase());
-      }}
-    >
-      <label className="dash-label" htmlFor="sp-code">Space code</label>
+    <form onSubmit={submit}>
+      <label className="dash-label" htmlFor="sp-code">
+        Space code
+      </label>
       <input
         id="sp-code"
         className="dash-input"
         autoFocus
         value={code}
         maxLength={8}
-        placeholder="e.g. LEARN7"
+        placeholder="e.g. K7M2QX"
         onChange={(e) => setCode(e.target.value)}
       />
-      <button className="ms-btn dash-wide" type="submit" disabled={!ok}>Enter space</button>
+      {error && (
+        <p className="dash-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="ms-btn dash-wide" type="submit" disabled={!ok || busy}>
+        {busy ? "Joining…" : "Enter space"}
+      </button>
     </form>
   );
 }
 
-function SpaceCard({ s, onEnter }) {
+function DeleteConfirm({ space, onConfirm, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const confirm = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await onConfirm(space);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Delete this space?" onClose={onClose}>
+      <p className="dash-warn">
+        <strong>{space.name}</strong> will be removed for{" "}
+        {space.members > 1 ? `all ${space.members} members` : "you"}. This
+        can’t be undone.
+      </p>
+      {error && (
+        <p className="dash-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="dash-modal-actions">
+        <button
+          type="button"
+          className="ms-btn ghost glass dash-sm"
+          onClick={onClose}
+          disabled={busy}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="ms-btn dash-sm dash-delete"
+          onClick={confirm}
+          disabled={busy}
+        >
+          {busy ? "Deleting…" : "Delete space"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function SpaceCard({ s, onEnter, onDelete }) {
   const t = tplOf(s.template);
+  const spaceId = s.id || s._id;
+
   return (
     <article className="dash-card glass">
       <div className="dash-thumb" style={{ "--a": t.from, "--b": t.to }}>
         <span aria-hidden="true">{t.icon}</span>
-        <em>{s.online} online</em>
+        <em>{s.online ?? 0} online</em>
       </div>
       <div className="dash-card-body">
         <h3>{s.name}</h3>
-        <p>{t.name} · {s.owner ? "Created by you" : "Joined"} · Code {s.code}</p>
-        <button className="ms-btn ghost glass dash-sm" onClick={() => onEnter(s)}>Enter</button>
+        <p>
+          {t.name} · {s.owner ? "Created by you" : "Joined"} · Code {s.code}
+        </p>
+        <div className="dash-card-actions">
+          <button
+            type="button"
+            className="ms-btn ghost glass dash-sm"
+            onClick={() => onEnter({ ...s, id: spaceId })}
+          >
+            Enter
+          </button>
+          {s.owner && (
+            <button
+              type="button"
+              className="ms-btn ghost glass dash-sm dash-danger"
+              onClick={() => onDelete({ ...s, id: spaceId })}
+              aria-label={`Delete ${s.name}`}
+            >
+              Delete
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );
 }
 
-function Empty({ searching }) {
+function Empty({ searching, tab }) {
   return (
     <div className="dash-empty">
       <div className="dash-empty-char" aria-hidden="true">
-        <div className="mc" style={{ "--skin": "#e0ac84", "--hair": "#3b2a1e", "--shirt": "#7aa2ff", "--pants": "#3b4a9e" }}>
-          <div className="mc-head"><i /><i /><b /></div>
+        <div
+          className="mc"
+          style={{
+            "--skin": "#e0ac84",
+            "--hair": "#3b2a1e",
+            "--shirt": "#7aa2ff",
+            "--pants": "#3b4a9e",
+          }}
+        >
+          <div className="mc-head">
+            <i />
+            <i />
+            <b />
+          </div>
           <div className="mc-mid">
             <span className="mc-arm l" />
             <span className="mc-torso" />
             <span className="mc-arm r" />
           </div>
-          <div className="mc-legs"><span className="mc-leg" /><span className="mc-leg" /></div>
+          <div className="mc-legs">
+            <span className="mc-leg" />
+            <span className="mc-leg" />
+          </div>
         </div>
         <b className="dash-x">✕</b>
       </div>
       <p>
-        {searching ? "No spaces match your search." : "You haven’t visited any Spaces."}
+        {searching
+          ? "No spaces match your search."
+          : tab === "mine"
+          ? "You haven’t created any Spaces."
+          : "You haven’t visited any Spaces."}
         <br />
         {searching ? "Try a different name." : "Create or enter a Space."}
       </p>
@@ -147,52 +391,55 @@ function Empty({ searching }) {
   );
 }
 
-function UserMenu({ name }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
-    const onKey = (e) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className="dash-user" ref={ref}>
-      <button
-        className="ms-navlink dash-user-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {name} ▾
-      </button>
-      {open && (
-        <div className="dash-user-menu glass" role="menu">
-          <button role="menuitem">Profile</button>
-          <button role="menuitem">My avatar</button>
-          <Link role="menuitem" to="/" onClick={() => localStorage.removeItem("token")}>
-            Sign out
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
+/* ---------- page ---------- */
 
 export default function Dashboard() {
-  const [slide, setSlide] = useState(0);
+  const navigate = useNavigate();
   const [tab, setTab] = useState("recent");
   const [query, setQuery] = useState("");
-  const [spaces, setSpaces] = useState(SEED);
-  const [modal, setModal] = useState(null);
+  const [spaces, setSpaces] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [modal, setModal] = useState(null); // null | { type: "create" | "code" | "delete" | "help", space? }
   const [toast, setToast] = useState("");
+
+  const signOut = useCallback(() => {
+    ["token", "user", "password", "avatarIndex", "displayName"].forEach((k) =>
+      localStorage.removeItem(k)
+    );
+    navigate("/signin", { replace: true });
+  }, [navigate]);
+
+  // true when the problem was an expired / missing login
+  const authFailed = useCallback(
+    (err) => {
+      if (err.status !== 401) return false;
+      signOut();
+      return true;
+    },
+    [signOut]
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const data = await api("/spaces");
+      setSpaces(Array.isArray(data.spaces) ? data.spaces : []);
+    } catch (err) {
+      if (!authFailed(err)) setLoadError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [authFailed]);
+
+  useEffect(() => {
+    if (!localStorage.getItem("token")) {
+      navigate("/signin", { replace: true });
+      return;
+    }
+    load();
+  }, [load, navigate]);
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && setModal(null);
@@ -202,45 +449,109 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 2600);
+    const t = setTimeout(() => setToast(""), 2800);
     return () => clearTimeout(t);
   }, [toast]);
 
   const visible = spaces
-    .filter((s) => (tab === "recent" || s.owner) && s.name.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => b.visited - a.visited);
+    .filter(
+      (s) =>
+        (tab === "recent" || s.owner) &&
+        s.name.toLowerCase().includes(query.trim().toLowerCase())
+    )
+    .sort((a, b) => toTimestamp(b.visited) - toTimestamp(a.visited));
 
-  const enter = (s) => {
-    setSpaces((all) => all.map((x) => (x.id === s.id ? { ...x, visited: Date.now() } : x)));
+  const enter = async (s) => {
     setToast(`Entering ${s.name}…`);
+    try {
+      const { space } = await api(`/spaces/${s.id}/enter`, { method: "POST" });
+      if (space) {
+        setSpaces((all) =>
+          all.map((x) => ((x.id || x._id) === (space.id || space._id) ? space : x))
+        );
+      }
+      navigate(`/space/${s.id}`);
+    } catch (err) {
+      if (!authFailed(err)) setToast(err.message);
+    }
   };
-  const create = ({ name, template }) => {
-    const s = { id: Date.now(), name, template, code: makeCode(), owner: true, online: 1, visited: Date.now() };
-    setSpaces((all) => [s, ...all]);
-    setModal(null);
-    setTab("mine");
-    setToast(`${name} created. Code: ${s.code}`);
+
+  const create = async ({ name, template }) => {
+    try {
+      const { space } = await api("/spaces", {
+        method: "POST",
+        body: { name, template },
+      });
+      setSpaces((all) => [space, ...all]);
+      setModal(null);
+      setTab("mine");
+      setToast(`${space.name} created. Code: ${space.code}`);
+    } catch (err) {
+      if (authFailed(err)) return;
+      throw err;
+    }
   };
-  const join = (code) => {
-    const s = { id: Date.now(), name: `Space ${code}`, template: "lounge", code, owner: false, online: 2, visited: Date.now() };
-    setSpaces((all) => [s, ...all]);
-    setModal(null);
-    setTab("recent");
-    setToast(`Joined space ${code}`);
+
+  const join = async (code) => {
+    try {
+      const { space } = await api("/spaces/join", {
+        method: "POST",
+        body: { code },
+      });
+      const spaceId = space.id || space._id;
+      setSpaces((all) => [
+        space,
+        ...all.filter((x) => (x.id || x._id) !== spaceId),
+      ]);
+      setModal(null);
+      setTab("recent");
+      setToast(`Joined ${space.name}`);
+    } catch (err) {
+      if (authFailed(err)) return;
+      throw err;
+    }
   };
+
+  const remove = async (space) => {
+    try {
+      await api(`/spaces/${space.id}`, { method: "DELETE" });
+      setSpaces((all) => all.filter((x) => (x.id || x._id) !== space.id));
+      setModal(null);
+      setToast(`${space.name} was deleted`);
+    } catch (err) {
+      if (authFailed(err)) return;
+      throw err;
+    }
+  };
+
+  const close = () => setModal(null);
 
   return (
     <div className="ms">
       <Planets />
-      <Navbar links={NAV} logoHref="/" right={<UserMenu name={USER} />} />
+      <Navbar links={NAV} logoHref="/" />
 
       <main className="dash-main">
-        
-
         <div className="dash-toolbar">
           <div className="dash-tabs glass" role="tablist">
-            <button role="tab" aria-selected={tab === "recent"} className={tab === "recent" ? "on" : ""} onClick={() => setTab("recent")}>Recent</button>
-            <button role="tab" aria-selected={tab === "mine"} className={tab === "mine" ? "on" : ""} onClick={() => setTab("mine")}>My Spaces</button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "recent"}
+              className={tab === "recent" ? "on" : ""}
+              onClick={() => setTab("recent")}
+            >
+              Recent
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "mine"}
+              className={tab === "mine" ? "on" : ""}
+              onClick={() => setTab("mine")}
+            >
+              My Spaces
+            </button>
           </div>
           <div className="dash-actions">
             <input
@@ -251,31 +562,91 @@ export default function Dashboard() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button className="ms-btn ghost glass dash-sm" onClick={() => setModal("code")}>Enter with code</button>
-            <button className="ms-btn dash-sm" onClick={() => setModal("create")}>+ Create space</button>
+            <button
+              type="button"
+              className="ms-btn ghost glass dash-sm"
+              onClick={() => setModal({ type: "code" })}
+            >
+              Enter with code
+            </button>
+            <button
+              type="button"
+              className="ms-btn dash-sm"
+              onClick={() => setModal({ type: "create" })}
+            >
+              + Create space
+            </button>
           </div>
         </div>
 
-        {visible.length ? (
+        {loading ? (
+          <p className="dash-loading" role="status">
+            Loading your spaces…
+          </p>
+        ) : loadError ? (
+          <div className="dash-error-box" role="alert">
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="ms-btn ghost glass dash-sm"
+              onClick={load}
+            >
+              Try again
+            </button>
+          </div>
+        ) : visible.length ? (
           <div className="dash-grid">
-            {visible.map((sp) => <SpaceCard key={sp.id} s={sp} onEnter={enter} />)}
+            {visible.map((sp) => (
+              <SpaceCard
+                key={sp.id || sp._id}
+                s={sp}
+                onEnter={enter}
+                onDelete={(space) => setModal({ type: "delete", space })}
+              />
+            ))}
           </div>
         ) : (
-          <Empty searching={!!query} />
+          <Empty searching={!!query.trim()} tab={tab} />
         )}
       </main>
 
-      <button className="dash-help glass" aria-label="Help">?</button>
-      {toast && <div className="dash-toast glass" role="status">{toast}</div>}
+      <button
+        type="button"
+        className="dash-help glass"
+        aria-label="Help"
+        onClick={() => setModal({ type: "help" })}
+      >
+        ?
+      </button>
+      {toast && (
+        <div className="dash-toast glass" role="status">
+          {toast}
+        </div>
+      )}
 
-      {modal === "create" && (
-        <Modal title="Create a space" onClose={() => setModal(null)}>
-          <CreateForm onCreate={create} />
+      {modal?.type === "create" && (
+        <CreateFlow onCreate={create} onClose={close} />
+      )}
+      {modal?.type === "code" && (
+        <Modal title="Enter with code" onClose={close}>
+          <CodeForm onJoin={join} />
         </Modal>
       )}
-      {modal === "code" && (
-        <Modal title="Enter with code" onClose={() => setModal(null)}>
-          <CodeForm onJoin={join} />
+      {modal?.type === "delete" && (
+        <DeleteConfirm space={modal.space} onConfirm={remove} onClose={close} />
+      )}
+      {modal?.type === "help" && (
+        <Modal title="Using MetaStorm Spaces" onClose={close}>
+          <p className="dash-hint">
+            Click <strong>+ Create space</strong> to set up a new virtual room
+            and share its 6-character code with others, or click{" "}
+            <strong>Enter with code</strong> to join an existing space.
+          </p>
+          <div className="dash-modal-actions">
+            <button type="button" className="ms-btn dash-sm" onClick={close}>
+              Got it
+            </button>
+          </div>
         </Modal>
       )}
     </div>

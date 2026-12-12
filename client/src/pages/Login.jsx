@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from 'axios';
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
 import "../index.css";
 import "./Auth.css";
 
-const API = import.meta.env.VITE_API_URL ?? "/api";
+
+const BACKEND_URL = "http://localhost:7000";
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 function Field({ id, label, error, ...props }) {
@@ -45,24 +47,29 @@ export default function Login() {
 
     setLoading(true);
     try {
-      let res;
-      try {
-        res = await fetch(`${API}/auth/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: form.email.trim(), password: form.password }),
-        });
-      } catch {
-        throw new Error("Can't reach the server. Check your connection and try again.");
+      const response = await axios.post(`${BACKEND_URL}/api/signin`, {
+        email : form.email.trim(),
+        password : form.password
+      });
+
+      const data = response.data;
+
+      if (!data || !data.token){
+        alert('User login failed');
+        return;
       }
 
-      const data = await res.json();
+      const myToken = data.token;
+      const userPerson = data.user;
 
-      if (!res.ok) throw new Error(data.message || "Incorrect email or password.");
-      if (!data.token) throw new Error("Login worked, but the server didn't send a token.");
+      localStorage.setItem("token", myToken);
+      localStorage.setItem("user", JSON.stringify(userPerson));
 
-      localStorage.setItem("token", data.token);
-      navigate("/dashboard");
+      const displayName = data.user?.username || data.user?.email;
+      
+      alert(`Welcome, ${displayName}!`);
+      navigate('/dashboard');
+
     } catch (err) {
       setServerError(err.message);
     } finally {

@@ -4,11 +4,13 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
 
 const MIN_DIST = 4;
-const MAX_DIST = 70;
+const MAX_DIST = 110;
 
 const VIEWS = {
-  overview: { pos: [0, 19, 27], target: [0, 0, 0] },
-  top: { pos: [0, 42, 0.01], target: [0, 0, 0] },
+  overview: { pos: [0, 22, 32], target: [0, 0, 0] },
+  campus: { pos: [34, 34, 48], target: [0, 0, 4] },
+  river: { pos: [26, 9, 28], target: [26, 0, -4] },
+  top: { pos: [0, 58, 0.01], target: [0, 0, 0] },
   board: { pos: [0, 2.6, 5], target: [0, 2.2, -12] },
   seat: { pos: [-6, 1.5, 8.5], target: [0, 2.2, -12] },
   computers: { pos: [-6, 4, 2], target: [-14.5, 1, 0] },
@@ -31,6 +33,12 @@ const LABELS = [
   { t: "Projector", p: [4.5, 4.4, -3] },
   { t: "Bulletin Boards", p: [-8.5, 3.1, 11.4] },
   { t: "Door", p: [0, 3.9, 12.4] },
+  { t: "Science Lab", p: [-28, 8.8, -10] },
+  { t: "Library & Cafeteria", p: [-28, 7.6, 16] },
+  { t: "Admin Block", p: [0, 9.2, -26] },
+  { t: "Riverside", p: [27, 2.5, 0] },
+  { t: "Footbridge", p: [27, 2.8, 12] },
+  { t: "Basketball Court", p: [43, 2.4, -12] },
 ];
 
 const NOTE_COLORS = ["#ff7a6b", "#ffa24a", "#5ce1e6", "#e8f4ff", "#ff9ec7", "#7aa2ff"];
@@ -65,7 +73,6 @@ function Wall({ p, s, opacity = 0.26 }) {
 }
 
 function Chair({ p, ry = 0, seat = "#4b7bd1", back = "#7aa2ff" }) {
-  // faces -z (towards the board) by default
   return (
     <group position={p} rotation={[0, ry, 0]}>
       <Box p={[0, 0.5, 0]} s={[0.7, 0.1, 0.7]} c={seat} />
@@ -93,8 +100,17 @@ function Plant({ p }) {
 
 /* ---------- Avatars ---------- */
 
-// Standing avatar (teacher, students). Faces +z by default.
-function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", role = "guest", holding = null, phase = 0 }) {
+function Avatar({
+  p,
+  ry = 0,
+  shirt = "#5ce1e6",
+  pants = "#1a2b3d",
+  skin = "#f4c29f",
+  hair = "#1b2432",
+  role = "guest",
+  holding = null,
+  phase = 0,
+}) {
   const bodyRef = useRef(null);
   const rightArmRef = useRef(null);
   const leftArmRef = useRef(null);
@@ -151,16 +167,73 @@ function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c2
   );
 }
 
-// Seated student, faces -z (towards the board). Place it on a chair's position.
+function StrollingStudent({ path, speed = 1.6, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", phase = 0 }) {
+  const ref = useRef(null);
+  const leftLeg = useRef(null);
+  const rightLeg = useRef(null);
+  const leftArm = useRef(null);
+  const rightArm = useRef(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() + phase;
+    const total = path.length;
+    const progress = (t * speed * 0.12) % total;
+    const idx = Math.floor(progress);
+    const frac = progress - idx;
+    const a = path[idx];
+    const b = path[(idx + 1) % total];
+
+    if (ref.current) {
+      ref.current.position.x = THREE.MathUtils.lerp(a[0], b[0], frac);
+      ref.current.position.z = THREE.MathUtils.lerp(a[1], b[1], frac);
+      ref.current.position.y = Math.abs(Math.sin(t * 7.5)) * 0.04;
+      ref.current.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    }
+    const swing = Math.sin(t * 7.5) * 0.45;
+    if (leftLeg.current) leftLeg.current.rotation.x = swing;
+    if (rightLeg.current) rightLeg.current.rotation.x = -swing;
+    if (leftArm.current) leftArm.current.rotation.x = -swing * 0.8;
+    if (rightArm.current) rightArm.current.rotation.x = swing * 0.8;
+  });
+
+  return (
+    <group ref={ref} position={[path[0][0], 0, path[0][1]]}>
+      <group ref={leftLeg} position={[-0.11, 0.84, 0]}>
+        <Cyl p={[0, -0.42, 0]} r={0.075} h={0.84} c={pants} />
+        <Box p={[0, -0.79, 0.04]} s={[0.14, 0.1, 0.24]} c="#0a1522" />
+      </group>
+      <group ref={rightLeg} position={[0.11, 0.84, 0]}>
+        <Cyl p={[0, -0.42, 0]} r={0.075} h={0.84} c={pants} />
+        <Box p={[0, -0.79, 0.04]} s={[0.14, 0.1, 0.24]} c="#0a1522" />
+      </group>
+      <Box p={[0, 1.12, 0]} s={[0.42, 0.58, 0.24]} c={shirt} />
+      <Cyl p={[0, 1.45, 0]} r={0.065} h={0.1} c={skin} />
+      <mesh position={[0, 1.64, 0]} castShadow>
+        <sphereGeometry args={[0.17, 16, 16]} />
+        <meshStandardMaterial color={skin} roughness={0.65} />
+      </mesh>
+      <mesh position={[0, 1.71, -0.02]} castShadow>
+        <sphereGeometry args={[0.178, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+        <meshStandardMaterial color={hair} roughness={0.8} />
+      </mesh>
+      <group ref={leftArm} position={[-0.27, 1.34, 0]}>
+        <Cyl p={[0, -0.22, 0]} r={0.058} h={0.46} c={shirt} />
+      </group>
+      <group ref={rightArm} position={[0.27, 1.34, 0]}>
+        <Cyl p={[0, -0.22, 0]} r={0.058} h={0.46} c={shirt} />
+      </group>
+    </group>
+  );
+}
+
 function SeatedStudent({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", phase = 0 }) {
   const upperRef = useRef(null);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime() + phase;
-    if (upperRef.current) upperRef.current.rotation.x = 0.08 + Math.sin(t * 1.4) * 0.05; // leaning over the desk, writing
+    if (upperRef.current) upperRef.current.rotation.x = 0.08 + Math.sin(t * 1.4) * 0.05;
   });
   return (
     <group position={p}>
-      {/* thighs + lower legs */}
       <Box p={[-0.11, 0.6, -0.18]} s={[0.15, 0.14, 0.46]} c={pants} />
       <Box p={[0.11, 0.6, -0.18]} s={[0.15, 0.14, 0.46]} c={pants} />
       <Cyl p={[-0.11, 0.3, -0.4]} r={0.065} h={0.6} c={pants} />
@@ -177,7 +250,6 @@ function SeatedStudent({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29
           <sphereGeometry args={[0.168, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
           <meshStandardMaterial color={hair} roughness={0.8} />
         </mesh>
-        {/* arms reaching the desk */}
         <Box p={[-0.24, 0.45, -0.3]} s={[0.09, 0.09, 0.6]} c={shirt} />
         <Box p={[0.24, 0.45, -0.3]} s={[0.09, 0.09, 0.6]} c={shirt} />
       </group>
@@ -200,7 +272,6 @@ function Desk({ p, note = "#ffa24a" }) {
 }
 
 function ComputerStation({ p, ry = 0, student = null }) {
-  // local frame: monitor at -z, chair at +z. rotate with ry to face a wall.
   return (
     <group position={p} rotation={[0, ry, 0]}>
       <Box p={[0, 0.74, 0]} s={[1.8, 0.06, 0.9]} c="#e8f4ff" />
@@ -301,9 +372,505 @@ function Beanbag({ p, c }) {
   );
 }
 
+/* ---------- Outdoor Campus Elements ---------- */
+
+function Tree({ p, scale = 1, variant = 0 }) {
+  const foliageColors = [
+    ["#1e7c4d", "#2da464", "#45c47d"],
+    ["#256e5c", "#34947a", "#52b89b"],
+    ["#2a8543", "#3da858", "#65c97a"],
+  ];
+  const [c1, c2, c3] = foliageColors[variant % foliageColors.length];
+  const swayRef = useRef(null);
+
+  useFrame(({ clock }) => {
+    if (swayRef.current) {
+      swayRef.current.rotation.z = Math.sin(clock.getElapsedTime() * 1.1 + p[0]) * 0.025;
+    }
+  });
+
+  return (
+    <group position={p} scale={[scale, scale, scale]}>
+      <Cyl p={[0, 1.2, 0]} r={0.26} h={2.4} c="#6b4226" />
+      <group ref={swayRef}>
+        <mesh position={[0, 3.0, 0]} castShadow>
+          <sphereGeometry args={[1.45, 16, 16]} />
+          <meshStandardMaterial color={c1} roughness={0.85} />
+        </mesh>
+        <mesh position={[-0.85, 2.6, 0.5]} castShadow>
+          <sphereGeometry args={[1.05, 14, 14]} />
+          <meshStandardMaterial color={c2} roughness={0.85} />
+        </mesh>
+        <mesh position={[0.8, 2.8, -0.4]} castShadow>
+          <sphereGeometry args={[1.1, 14, 14]} />
+          <meshStandardMaterial color={c2} roughness={0.85} />
+        </mesh>
+        <mesh position={[0.1, 3.9, 0.1]} castShadow>
+          <sphereGeometry args={[0.95, 14, 14]} />
+          <meshStandardMaterial color={c3} roughness={0.85} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+function BushCluster({ p, flower = "#ff7a6b", isNight }) {
+  return (
+    <group position={p}>
+      <mesh position={[0, 0.42, 0]} castShadow>
+        <sphereGeometry args={[0.55, 12, 12]} />
+        <meshStandardMaterial color="#248552" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.52, 0.35, 0.2]} castShadow>
+        <sphereGeometry args={[0.42, 12, 12]} />
+        <meshStandardMaterial color="#32a367" roughness={0.9} />
+      </mesh>
+      <mesh position={[-0.45, 0.32, -0.15]} castShadow>
+        <sphereGeometry args={[0.38, 12, 12]} />
+        <meshStandardMaterial color="#2b945d" roughness={0.9} />
+      </mesh>
+      {[
+        [0.15, 0.85, 0.25],
+        [-0.25, 0.72, 0.3],
+        [0.55, 0.68, 0.35],
+        [0.05, 0.8, -0.3],
+      ].map(([fx, fy, fz], i) => (
+        <mesh key={i} position={[fx, fy, fz]}>
+          <sphereGeometry args={[0.09, 8, 8]} />
+          <meshStandardMaterial color={flower} emissive={flower} emissiveIntensity={isNight ? 0.55 : 0.15} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function StreetLamp({ p, isNight }) {
+  return (
+    <group position={p}>
+      <Cyl p={[0, 0.12, 0]} r={0.22} h={0.24} c="#1a2b3d" />
+      <Cyl p={[0, 2.2, 0]} r={0.07} h={4.2} c="#283d54" />
+      <mesh position={[0, 4.45, 0]}>
+        <sphereGeometry args={[0.26, 16, 16]} />
+        <meshStandardMaterial
+          color={isNight ? "#fff3d1" : "#cfdbe8"}
+          emissive={isNight ? "#ffa24a" : "#000000"}
+          emissiveIntensity={isNight ? 2.0 : 0}
+        />
+      </mesh>
+      {isNight && <pointLight position={[0, 4.3, 0]} distance={16} intensity={24} color="#ffd699" />}
+    </group>
+  );
+}
+
+function ParkBench({ p, ry = 0 }) {
+  return (
+    <group position={p} rotation={[0, ry, 0]}>
+      <Box p={[0, 0.48, 0]} s={[2.1, 0.08, 0.65]} c="#b97a45" />
+      <Box p={[0, 0.86, -0.28]} s={[2.1, 0.45, 0.08]} c="#a36836" />
+      <Box p={[-0.85, 0.24, 0]} s={[0.1, 0.48, 0.55]} c="#1a2b3d" />
+      <Box p={[0.85, 0.24, 0]} s={[0.1, 0.48, 0.55]} c="#1a2b3d" />
+    </group>
+  );
+}
+
+function CampusBuilding({ p, s, wall = "#183654", trim = "#ffa24a", roof = "#0f243a", rows = 2, cols = 4, ry = 0, isNight }) {
+  const [w, h, d] = s;
+  const winItems = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = -w / 2 + (w / (cols + 1)) * (c + 1);
+      const wy = (h / (rows + 1)) * (r + 1);
+      winItems.push([wx, wy, `${r}-${c}`]);
+    }
+  }
+
+  return (
+    <group position={p} rotation={[0, ry, 0]}>
+      <Box p={[0, h / 2, 0]} s={[w, h, d]} c={wall} />
+      <Box p={[0, 0.25, 0]} s={[w + 0.3, 0.5, d + 0.3]} c="#0d2033" />
+      <Box p={[0, h + 0.22, 0]} s={[w + 0.5, 0.44, d + 0.5]} c={roof} />
+      <Box p={[0, h + 0.02, 0]} s={[w + 0.54, 0.1, d + 0.54]} c={trim} e={trim} ei={isNight ? 0.5 : 0.15} />
+      {winItems.map(([wx, wy, key]) => (
+        <React.Fragment key={key}>
+          <Box
+            p={[wx, wy, d / 2 + 0.03]}
+            s={[1.15, 1.25, 0.06]}
+            c={isNight ? "#fff0c2" : "#9bd0f5"}
+            e={isNight ? "#ffbe55" : "#4da6ff"}
+            ei={isNight ? 0.95 : 0.25}
+          />
+          <Box
+            p={[wx, wy, -d / 2 - 0.03]}
+            s={[1.15, 1.25, 0.06]}
+            c={isNight ? "#fff0c2" : "#9bd0f5"}
+            e={isNight ? "#ffbe55" : "#4da6ff"}
+            ei={isNight ? 0.85 : 0.2}
+          />
+        </React.Fragment>
+      ))}
+      <Box p={[0, 1.2, d / 2 + 0.05]} s={[1.7, 2.4, 0.08]} c="#0b1b2e" />
+      <Box p={[0, 2.55, d / 2 + 0.35]} s={[2.5, 0.18, 0.7]} c={trim} e={trim} ei={isNight ? 0.5 : 0.15} />
+    </group>
+  );
+}
+
+function RiverAndBridge({ isNight }) {
+  const ripplesRef = useRef([]);
+  const duckRef = useRef(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    ripplesRef.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      mesh.position.z = ((t * 2.2 + i * 11) % 88) - 44;
+    });
+    if (duckRef.current) {
+      duckRef.current.position.z = Math.sin(t * 0.35) * 8 - 4;
+      duckRef.current.position.x = 27 + Math.cos(t * 0.7) * 0.6;
+      duckRef.current.rotation.y = Math.cos(t * 0.35) >= 0 ? 0 : Math.PI;
+    }
+  });
+
+  return (
+    <group>
+      <mesh position={[27, -0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[7.4, 96]} />
+        <meshStandardMaterial color="#0b3a59" roughness={0.3} />
+      </mesh>
+      <mesh position={[27, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[6.8, 96]} />
+        <meshStandardMaterial
+          color={isNight ? "#126d9c" : "#22b2eb"}
+          emissive="#12b8c4"
+          emissiveIntensity={isNight ? 0.32 : 0.12}
+          roughness={0.22}
+          metalness={0.15}
+        />
+      </mesh>
+
+      {[-38, -32, -25, -18, -10, -2, 6, 18, 25, 33, 40].map((z, i) => (
+        <React.Fragment key={z}>
+          <mesh position={[23.3, 0.18, z]} scale={[1.2, 0.6, 0.9]} castShadow>
+            <sphereGeometry args={[0.45 + (i % 3) * 0.12, 10, 10]} />
+            <meshStandardMaterial color="#586e82" roughness={0.9} />
+          </mesh>
+          <mesh position={[30.7, 0.18, z + 2]} scale={[1.1, 0.65, 1.0]} castShadow>
+            <sphereGeometry args={[0.42 + ((i + 1) % 3) * 0.12, 10, 10]} />
+            <meshStandardMaterial color="#4a6073" roughness={0.9} />
+          </mesh>
+        </React.Fragment>
+      ))}
+
+      {Array.from({ length: 8 }).map((_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => (ripplesRef.current[i] = el)}
+          position={[25.6 + (i % 3) * 1.3, 0.05, -40 + i * 11]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <planeGeometry args={[0.22, 3.2]} />
+          <meshBasicMaterial color="#9beeff" transparent opacity={isNight ? 0.45 : 0.6} />
+        </mesh>
+      ))}
+
+      <group ref={duckRef} position={[27, 0.08, -4]}>
+        <mesh position={[0, 0.16, 0]} scale={[0.85, 0.7, 1.25]}>
+          <sphereGeometry args={[0.28, 12, 12]} />
+          <meshStandardMaterial color="#fff8e7" />
+        </mesh>
+        <mesh position={[0, 0.36, 0.22]}>
+          <sphereGeometry args={[0.16, 12, 12]} />
+          <meshStandardMaterial color="#fff8e7" />
+        </mesh>
+        <Box p={[0, 0.34, 0.38]} s={[0.12, 0.06, 0.16]} c="#ffa24a" />
+      </group>
+
+      <group position={[27, 0, 12]}>
+        {Array.from({ length: 13 }).map((_, i) => {
+          const t = i / 12 - 0.5;
+          const x = t * 8.6;
+          const y = 0.25 + Math.cos(t * Math.PI) * 0.65;
+          return <Box key={i} p={[x, y, 0]} s={[0.58, 0.14, 3.2]} c="#b8743b" />;
+        })}
+        {[-4.0, -1.4, 1.4, 4.0].map((px) => {
+          const y = 0.25 + Math.cos((px / 8.6) * Math.PI) * 0.65;
+          return (
+            <React.Fragment key={px}>
+              <Box p={[px, y + 0.55, 1.45]} s={[0.14, 1.1, 0.14]} c="#7c471e" />
+              <Box p={[px, y + 0.55, -1.45]} s={[0.14, 1.1, 0.14]} c="#7c471e" />
+            </React.Fragment>
+          );
+        })}
+        <Box p={[0, 1.32, 1.45]} s={[8.4, 0.1, 0.12]} c="#d48d4e" />
+        <Box p={[0, 1.32, -1.45]} s={[8.4, 0.1, 0.12]} c="#d48d4e" />
+      </group>
+    </group>
+  );
+}
+
+function BasketballCourt({ p }) {
+  return (
+    <group position={p}>
+      <Box p={[0, 0.03, 0]} s={[13, 0.06, 20]} c="#27507a" />
+      <Box p={[0, 0.065, 0]} s={[12.2, 0.01, 0.14]} c="#e8f4ff" />
+      <Box p={[0, 0.065, 9.4]} s={[12.2, 0.01, 0.14]} c="#e8f4ff" />
+      <Box p={[0, 0.065, -9.4]} s={[12.2, 0.01, 0.14]} c="#e8f4ff" />
+      <Box p={[-6.05, 0.065, 0]} s={[0.14, 0.01, 18.8]} c="#e8f4ff" />
+      <Box p={[6.05, 0.065, 0]} s={[0.14, 0.01, 18.8]} c="#e8f4ff" />
+      {[-9.2, 9.2].map((hz, i) => {
+        const dir = i === 0 ? 1 : -1;
+        return (
+          <group key={hz} position={[0, 0, hz]}>
+            <Cyl p={[0, 1.9, -0.3 * dir]} r={0.12} h={3.8} c="#1a2b3d" />
+            <Box p={[0, 3.3, 0.1 * dir]} s={[1.8, 1.1, 0.1]} c="#e8f4ff" />
+            <mesh position={[0, 3.0, 0.55 * dir]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.32, 0.03, 8, 24]} />
+              <meshStandardMaterial color="#ff6a3d" emissive="#ff6a3d" emissiveIntensity={0.4} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function SkyAtmosphere({ isNight }) {
+  const cloudsRef = useRef(null);
+  const birdsRef = useRef(null);
+
+  const stars = useMemo(() => {
+    const items = [];
+    for (let i = 0; i < 90; i++) {
+      const angle = (i * 137.5 * Math.PI) / 180;
+      const dist = 35 + (i % 7) * 12;
+      items.push([Math.cos(angle) * dist, 26 + (i % 5) * 6, Math.sin(angle) * dist, 0.12 + (i % 3) * 0.06]);
+    }
+    return items;
+  }, []);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (cloudsRef.current) {
+      cloudsRef.current.position.x = Math.sin(t * 0.08) * 10;
+    }
+    if (birdsRef.current) {
+      const angle = t * 0.25;
+      birdsRef.current.position.x = Math.cos(angle) * 24 + 8;
+      birdsRef.current.position.z = Math.sin(angle) * 20;
+      birdsRef.current.rotation.y = -angle;
+    }
+  });
+
+  const clouds = [
+    [-26, 22, -24, 1.2],
+    [14, 25, -30, 1.5],
+    [36, 21, 12, 1.1],
+    [-34, 24, 22, 1.3],
+  ];
+
+  return (
+    <>
+      {/* Sun or Moon */}
+      {isNight ? (
+        <mesh position={[-36, 36, -42]}>
+          <sphereGeometry args={[3.2, 24, 24]} />
+          <meshStandardMaterial color="#fff8e0" emissive="#d8e8ff" emissiveIntensity={1.2} />
+        </mesh>
+      ) : (
+        <mesh position={[32, 42, 24]}>
+          <sphereGeometry args={[4.2, 24, 24]} />
+          <meshStandardMaterial color="#fff3b0" emissive="#ffbe42" emissiveIntensity={1.5} />
+        </mesh>
+      )}
+
+      {/* Night Stars */}
+      {isNight &&
+        stars.map(([sx, sy, sz, sr], i) => (
+          <mesh key={i} position={[sx, sy, sz]}>
+            <sphereGeometry args={[sr, 6, 6]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        ))}
+
+      {/* Clouds */}
+      <group ref={cloudsRef}>
+        {clouds.map(([cx, cy, cz, sc], i) => (
+          <group key={i} position={[cx, cy, cz]} scale={[sc, sc * 0.65, sc]}>
+            <mesh position={[0, 0, 0]}>
+              <sphereGeometry args={[2.6, 14, 14]} />
+              <meshStandardMaterial
+                color={isNight ? "#4b6587" : "#ffffff"}
+                transparent
+                opacity={isNight ? 0.35 : 0.85}
+                roughness={1}
+              />
+            </mesh>
+            <mesh position={[2.2, -0.3, 0.4]}>
+              <sphereGeometry args={[2.0, 14, 14]} />
+              <meshStandardMaterial
+                color={isNight ? "#4b6587" : "#ffffff"}
+                transparent
+                opacity={isNight ? 0.35 : 0.85}
+                roughness={1}
+              />
+            </mesh>
+            <mesh position={[-2.1, -0.4, -0.3]}>
+              <sphereGeometry args={[1.9, 14, 14]} />
+              <meshStandardMaterial
+                color={isNight ? "#4b6587" : "#ffffff"}
+                transparent
+                opacity={isNight ? 0.35 : 0.85}
+                roughness={1}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* Birds */}
+      <group ref={birdsRef} position={[12, 13, 0]}>
+        {[
+          [0, 0, 0],
+          [-1.2, 0.4, -1.1],
+          [1.3, -0.2, -1.0],
+          [-2.2, 0.6, -2.1],
+        ].map(([bx, by, bz], i) => (
+          <group key={i} position={[bx, by, bz]}>
+            <Box p={[-0.22, 0, 0]} s={[0.42, 0.04, 0.16]} c={isNight ? "#e8f4ff" : "#1e324a"} rotation={[0, 0, 0.25]} />
+            <Box p={[0.22, 0, 0]} s={[0.42, 0.04, 0.16]} c={isNight ? "#e8f4ff" : "#1e324a"} rotation={[0, 0, -0.25]} />
+          </group>
+        ))}
+      </group>
+    </>
+  );
+}
+
+function CampusGrounds({ isNight }) {
+  const treeCoords = [
+    [-20, -24, 1.15, 0],
+    [-12, -32, 1.3, 1],
+    [13, -32, 1.2, 2],
+    [20, -20, 1.1, 0],
+    [20, -8, 1.25, 1],
+    [20, 4, 1.15, 2],
+    [20, 22, 1.3, 0],
+    [12, 26, 1.1, 1],
+    [-10, 24, 1.25, 2],
+    [-20, 26, 1.15, 0],
+    [-38, -22, 1.35, 1],
+    [-38, 4, 1.2, 2],
+    [-38, 28, 1.3, 0],
+    [33, -24, 1.2, 1],
+    [33, 22, 1.35, 2],
+    [48, 16, 1.25, 0],
+  ];
+
+  return (
+    <group>
+      <mesh position={[4, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[124, 96]} />
+        <meshStandardMaterial color={isNight ? "#13382e" : "#2f7d57"} roughness={0.92} />
+      </mesh>
+
+      <Box p={[0, 0.005, 16.5]} s={[4.2, 0.02, 9]} c={isNight ? "#334b63" : "#7c8d9e"} />
+      <Box p={[-6, 0.005, 19.5]} s={[46, 0.02, 3.2]} c={isNight ? "#334b63" : "#7c8d9e"} />
+      <Box p={[18, 0.005, 12]} s={[11, 0.02, 3.0]} c={isNight ? "#334b63" : "#7c8d9e"} />
+      <Box p={[36, 0.005, 12]} s={[11, 0.02, 3.0]} c={isNight ? "#334b63" : "#7c8d9e"} />
+      <Box p={[-19.5, 0.005, 2]} s={[3.0, 0.02, 38]} c={isNight ? "#334b63" : "#7c8d9e"} />
+
+      <CampusBuilding p={[-28, 0, -10]} s={[11, 6.8, 13]} wall={isNight ? "#1a3b5c" : "#3b6998"} trim="#5ce1e6" rows={2} cols={3} ry={Math.PI / 2} isNight={isNight} />
+      <CampusBuilding p={[-28, 0, 16]} s={[11, 5.6, 12]} wall={isNight ? "#1e3d59" : "#44739e"} trim="#ff7a6b" rows={2} cols={3} ry={Math.PI / 2} isNight={isNight} />
+      <CampusBuilding p={[0, 0, -26]} s={[18, 7.2, 9]} wall={isNight ? "#16324f" : "#35608a"} trim="#ffa24a" rows={2} cols={4} isNight={isNight} />
+
+      <RiverAndBridge isNight={isNight} />
+      <BasketballCourt p={[43, 0, -12]} />
+
+      {treeCoords.map(([x, z, sc, v], i) => (
+        <Tree key={i} p={[x, 0, z]} scale={sc} variant={v} />
+      ))}
+
+      {[
+        [-4.5, 13.4, "#ff7a6b"],
+        [4.5, 13.4, "#ffa24a"],
+        [-17.2, -13.2, "#5ce1e6"],
+        [17.2, -13.2, "#ff9ec7"],
+        [22.2, 8.8, "#ffa24a"],
+        [22.2, 15.2, "#5ce1e6"],
+        [32.2, 15.2, "#ff7a6b"],
+      ].map(([bx, bz, col], i) => (
+        <BushCluster key={i} p={[bx, 0, bz]} flower={col} isNight={isNight} />
+      ))}
+
+      <ParkBench p={[-6.5, 0, 17.2]} ry={0} />
+      <ParkBench p={[6.5, 0, 17.2]} ry={0} />
+      <ParkBench p={[21.5, 0, 2]} ry={Math.PI / 2} />
+      <ParkBench p={[21.5, 0, -6]} ry={Math.PI / 2} />
+
+      {[
+        [-3.2, 14.5],
+        [3.2, 14.5],
+        [-17.5, 17.5],
+        [16.5, 17.5],
+        [22.2, 9.8],
+        [31.8, 9.8],
+      ].map(([lx, lz], i) => (
+        <StreetLamp key={i} p={[lx, 0, lz]} isNight={isNight} />
+      ))}
+
+      <StrollingStudent
+        path={[
+          [-16, 19.5],
+          [16, 19.5],
+          [16, 12],
+          [36, 12],
+          [36, 4],
+          [36, 12],
+          [16, 12],
+          [16, 19.5],
+        ]}
+        shirt="#ffa24a"
+        hair="#2c1e16"
+        speed={1.5}
+        phase={0}
+      />
+      <StrollingStudent
+        path={[
+          [-19.5, -14],
+          [-19.5, 18],
+          [-4, 18],
+          [-19.5, 18],
+        ]}
+        shirt="#ff7a6b"
+        skin="#c68863"
+        hair="#141b24"
+        speed={1.35}
+        phase={2.4}
+      />
+      <StrollingStudent
+        path={[
+          [39, -4],
+          [46, -4],
+          [46, -18],
+          [39, -18],
+        ]}
+        shirt="#5ce1e6"
+        skin="#8d5a3b"
+        hair="#1b2432"
+        speed={1.8}
+        phase={1.1}
+      />
+
+      <Avatar p={[21.4, 0, -2.5]} ry={Math.PI / 2} shirt="#7aa2ff" hair="#7a3b1d" phase={0.4} />
+      <Avatar p={[22.4, 0, -2.1]} ry={-Math.PI / 2.2} shirt="#ff9ec7" skin="#e0ac84" holding="book" phase={1.7} />
+
+      <SkyAtmosphere isNight={isNight} />
+    </group>
+  );
+}
+
 /* ---------- Lighting & Labels ---------- */
 
-function Spot({ from, to, color = "#ffe0b0" }) {
+function Spot({ from, to, color = "#ffe0b0", intensity = 120 }) {
   const target = useMemo(() => new THREE.Object3D(), []);
   useEffect(() => {
     target.position.set(to[0], to[1], to[2]);
@@ -312,14 +879,14 @@ function Spot({ from, to, color = "#ffe0b0" }) {
   return (
     <>
       <primitive object={target} />
-      <spotLight position={from} target={target} angle={0.7} penumbra={0.7} intensity={120} color={color} />
+      <spotLight position={from} target={target} angle={0.7} penumbra={0.7} intensity={intensity} color={color} />
     </>
   );
 }
 
 function Label({ t, p }) {
   return (
-    <Html position={p} center distanceFactor={22} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+    <Html position={p} center distanceFactor={24} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
       <div
         style={{
           background: "rgba(4,18,31,.76)",
@@ -344,54 +911,47 @@ function Label({ t, p }) {
 
 /* ---------- The Classroom ---------- */
 
-// 6 columns (3 pairs) x 5 rows of desks, all facing the board
 const DESK_X = [-8, -6, -1, 1, 6, 8];
 const DESK_Z = [-5.6, -3.2, -0.8, 1.6, 4.0];
 const DESKS = [];
 DESK_Z.forEach((z, r) => DESK_X.forEach((x, c) => DESKS.push([x, z, r, c])));
 
-// which desks have a seated student (row-col) and what they wear
 const SHIRTS = ["#5ce1e6", "#ff7a6b", "#7aa2ff", "#ffa24a", "#e8f4ff", "#ff9ec7"];
 const HAIRS = ["#1b2432", "#2c1e16", "#3a2a1d", "#141b24", "#7a3b1d"];
 const SKINS = ["#f4c29f", "#e0ac84", "#c68863", "#8d5a3b", "#f0c9a4"];
 const OCCUPIED = new Set(["0-0", "0-2", "0-5", "1-1", "1-3", "1-4", "2-0", "2-2", "2-5", "3-1", "3-3", "3-4", "4-0", "4-2", "4-5"]);
 
-function Room({ showLabels }) {
+function Room({ showLabels, isNight }) {
   return (
     <group>
-      {/* floor + door mat */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[32, 24]} />
-        <meshStandardMaterial color="#12283f" roughness={0.85} />
+        <meshStandardMaterial color={isNight ? "#12283f" : "#244363"} roughness={0.85} />
       </mesh>
       <Box p={[0, 0.02, 11]} s={[2.8, 0.04, 1.4]} c="#ff7a6b" />
 
-      {/* translucent walls, door gap at the front */}
       <Wall p={[0, 2.3, -12]} s={[32, 4.6, 0.3]} />
       <Wall p={[-16, 2.3, 0]} s={[0.3, 4.6, 24]} />
       <Wall p={[16, 2.3, 0]} s={[0.3, 4.6, 24]} />
       <Wall p={[-8.65, 2.3, 12]} s={[14.7, 4.6, 0.3]} />
       <Wall p={[8.65, 2.3, 12]} s={[14.7, 4.6, 0.3]} />
       <Wall p={[0, 3.6, 12]} s={[2.6, 2.0, 0.3]} />
-      <Box p={[-1.3, 1.3, 12]} s={[0.2, 2.6, 0.36]} c="#ffa24a" e="#ffa24a" ei={0.35} />
-      <Box p={[1.3, 1.3, 12]} s={[0.2, 2.6, 0.36]} c="#ffa24a" e="#ffa24a" ei={0.35} />
+      <Box p={[-1.3, 1.3, 12]} s={[0.2, 2.6, 0.36]} c="#ffa24a" e="#ffa24a" ei={isNight ? 0.45 : 0.15} />
+      <Box p={[1.3, 1.3, 12]} s={[0.2, 2.6, 0.36]} c="#ffa24a" e="#ffa24a" ei={isNight ? 0.45 : 0.15} />
 
-      {/* teaching platform */}
       <Box p={[0, 0.1, -10.2]} s={[30, 0.2, 3.6]} c="#0a2236" />
-      <Box p={[0, 0.2, -8.4]} s={[30, 0.04, 0.1]} c="#ffa24a" e="#ffa24a" />
+      <Box p={[0, 0.2, -8.4]} s={[30, 0.04, 0.1]} c="#ffa24a" e="#ffa24a" ei={isNight ? 0.8 : 0.25} />
 
-      {/* whiteboard, smart board, clock */}
       <Box p={[-4.5, 2.3, -11.82]} s={[8.4, 2.5, 0.08]} c="#14304b" />
-      <Box p={[-4.5, 2.3, -11.76]} s={[8.0, 2.1, 0.05]} c="#f4fbff" e="#bfe3ff" ei={0.15} />
+      <Box p={[-4.5, 2.3, -11.76]} s={[8.0, 2.1, 0.05]} c="#f4fbff" e="#bfe3ff" ei={isNight ? 0.2 : 0.05} />
       <Box p={[-4.5, 1.1, -11.6]} s={[7.4, 0.06, 0.2]} c="#9fb8d4" />
       {[-7, -6.6, -6.2].map((x, i) => (
         <Box key={x} p={[x, 1.16, -11.55]} s={[0.14, 0.04, 0.04]} c={["#ff7a6b", "#2b6cff", "#2f9e5f"][i]} />
       ))}
       <Box p={[4.5, 2.4, -11.82]} s={[5.9, 2.9, 0.08]} c="#14304b" />
-      <Box p={[4.5, 2.4, -11.76]} s={[5.5, 2.5, 0.05]} c="#0b1b3a" e="#2b6cff" ei={0.9} />
+      <Box p={[4.5, 2.4, -11.76]} s={[5.5, 2.5, 0.05]} c="#0b1b3a" e="#2b6cff" ei={isNight ? 0.95 : 0.65} />
       <WallClock p={[0.6, 3.6, -11.8]} />
 
-      {/* teacher's desk, chair, globe, teacher */}
       <group position={[-2.5, 0.2, -9.6]}>
         <Box p={[0, 0.74, 0]} s={[2.4, 0.07, 1.0]} c="#ffa24a" />
         <Box p={[-1.1, 0.37, 0]} s={[0.08, 0.74, 0.9]} c="#14304b" />
@@ -406,7 +966,6 @@ function Room({ showLabels }) {
       <Globe p={[1.4, 0.2, -9.9]} />
       <Avatar p={[4.0, 0.2, -9.6]} ry={0} shirt="#7aa2ff" hair="#2c1e16" role="teacher" phase={0.2} />
 
-      {/* student desks, chairs and seated students */}
       {DESKS.map(([x, z, r, c], i) => (
         <group key={i}>
           <Desk p={[x, 0, z]} note={NOTE_COLORS[(r + c) % NOTE_COLORS.length]} />
@@ -423,26 +982,35 @@ function Room({ showLabels }) {
         </group>
       ))}
 
-      {/* computer corner (left) */}
       {[-6, -3, 0, 3].map((z, i) => (
         <ComputerStation
           key={z}
           p={[-14.2, 0, z]}
           ry={Math.PI / 2}
-          student={i === 1 ? { shirt: "#ffa24a", hair: "#1b2432", phase: 1.1 } : i === 3 ? { shirt: "#5ce1e6", hair: "#3a2a1d", skin: "#c68863", phase: 2.2 } : null}
+          student={
+            i === 1
+              ? { shirt: "#ffa24a", hair: "#1b2432", phase: 1.1 }
+              : i === 3
+                ? { shirt: "#5ce1e6", hair: "#3a2a1d", skin: "#c68863", phase: 2.2 }
+                : null
+          }
         />
       ))}
 
-      {/* windows along the left wall */}
       {[-8, -3, 2, 7].map((z) => (
         <group key={z}>
           <Box p={[-15.86, 2.5, z]} s={[0.1, 1.8, 2.1]} c="#14304b" />
-          <Box p={[-15.8, 2.5, z]} s={[0.08, 1.6, 1.9]} c="#bfe3ff" e="#7aa2ff" ei={0.55} />
+          <Box
+            p={[-15.8, 2.5, z]}
+            s={[0.08, 1.6, 1.9]}
+            c={isNight ? "#4b7bd1" : "#d9f2ff"}
+            e={isNight ? "#2b6cff" : "#a8dcff"}
+            ei={isNight ? 0.35 : 0.75}
+          />
           <Box p={[-15.76, 2.5, z]} s={[0.06, 1.6, 0.05]} c="#14304b" />
         </group>
       ))}
 
-      {/* reading corner (right-back) */}
       <Cyl p={[12.4, 0.02, -6.2]} r={2.5} h={0.04} c="#ff7a6b" />
       <Cyl p={[12.4, 0.045, -6.2]} r={1.8} h={0.03} c="#ffa24a" />
       <Beanbag p={[11.6, 0.35, -6.8]} c="#5ce1e6" />
@@ -452,24 +1020,28 @@ function Room({ showLabels }) {
       <Avatar p={[11.4, 0, -5.2]} ry={-Math.PI / 4} shirt="#ff9ec7" hair="#7a3b1d" holding="book" phase={0.8} />
       <Avatar p={[13.6, 0, -6.4]} ry={Math.PI * 0.7} shirt="#ffa24a" hair="#141b24" skin="#8d5a3b" holding="book" phase={2.0} />
 
-      {/* lockers (right wall) */}
       {Array.from({ length: 9 }).map((_, i) => (
         <Locker key={i} p={[15.4, 0, 2 + i * 1.1]} c={i % 2 ? "#14304b" : "#1d4f7a"} />
       ))}
 
-      {/* bulletin boards inside the front wall */}
       <BulletinBoard p={[-8.5, 2.6, 11.8]} width={5.6} />
       <BulletinBoard p={[8.5, 2.6, 11.8]} width={5.6} />
 
-      {/* plants */}
       {[[-15, -11], [15, -11], [-15, 11], [15, 11], [-11, -7.8], [11, -7.8]].map(([x, z]) => (
         <Plant key={`${x}${z}`} p={[x, 0, z]} />
       ))}
 
-      {/* ceiling panel lights + projector */}
+      {/* Ceiling panel lights (brighter at night, softer in daylight) */}
       {[-8, 0, 8].map((x) =>
         [-7, -2, 3, 8].map((z) => (
-          <Box key={`${x}${z}`} p={[x, 4.5, z]} s={[2.4, 0.08, 1.0]} c="#ffffff" e="#ffe9c4" ei={0.9} />
+          <Box
+            key={`${x}${z}`}
+            p={[x, 4.5, z]}
+            s={[2.4, 0.08, 1.0]}
+            c="#ffffff"
+            e="#ffe9c4"
+            ei={isNight ? 1.1 : 0.3}
+          />
         ))
       )}
       <Box p={[4.5, 4.45, -3]} s={[0.06, 0.4, 0.06]} c="#2b3b4e" />
@@ -565,38 +1137,45 @@ export default function Classroom() {
   const api = useRef(null);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
+  const [isNight, setIsNight] = useState(false);
 
   const handleGo = (view) => {
     setActiveView(view);
     api.current?.go(view);
   };
 
+  const skyColor = isNight ? "#04121f" : "#6bb8f2";
+
   return (
-    <div style={{ position: "relative", width: "100%", height: "100vh", background: "#04121f", overflow: "hidden", touchAction: "none" }}>
+    <div style={{ position: "relative", width: "100%", height: "100vh", background: skyColor, overflow: "hidden", touchAction: "none", transition: "background 0.6s ease" }}>
       <Canvas
         shadows
         dpr={[1, 2]}
         style={{ width: "100%", height: "100%", display: "block", cursor: "grab" }}
-        camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 220 }}
+        camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 260 }}
       >
-        <color attach="background" args={["#04121f"]} />
-        <fog attach="fog" args={["#04121f", 80, 150]} />
+        <color attach="background" args={[skyColor]} />
+        <fog attach="fog" args={[skyColor, 95, 195]} />
 
-        <hemisphereLight args={["#bfe3ff", "#0a1a2a", 0.95]} />
+        <hemisphereLight
+          args={isNight ? ["#9ec7ff", "#0a1a2a", 0.85] : ["#ffffff", "#4d8a6e", 1.35]}
+        />
         <directionalLight
-          position={[14, 26, 12]}
-          intensity={1.3}
+          position={isNight ? [-22, 28, -24] : [22, 36, 18]}
+          intensity={isNight ? 0.95 : 2.1}
+          color={isNight ? "#b8d4ff" : "#fff6df"}
           castShadow
           shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-22}
-          shadow-camera-right={22}
-          shadow-camera-top={18}
-          shadow-camera-bottom={-18}
+          shadow-camera-left={-45}
+          shadow-camera-right={55}
+          shadow-camera-top={38}
+          shadow-camera-bottom={-38}
         />
-        <Spot from={[-5, 4.3, -6]} to={[-4.5, 1.8, -11.5]} />
-        <Spot from={[5, 4.3, -6]} to={[4.5, 1.8, -11.5]} color="#bfe3ff" />
+        <Spot from={[-5, 4.3, -6]} to={[-4.5, 1.8, -11.5]} intensity={isNight ? 130 : 40} />
+        <Spot from={[5, 4.3, -6]} to={[4.5, 1.8, -11.5]} color="#bfe3ff" intensity={isNight ? 130 : 40} />
 
-        <Room showLabels={labels} />
+        <CampusGrounds isNight={isNight} />
+        <Room showLabels={labels} isNight={isNight} />
 
         <OrbitControls
           makeDefault
@@ -616,6 +1195,7 @@ export default function Classroom() {
         <Rig apiRef={api} />
       </Canvas>
 
+      {/* Top Left Title */}
       <div
         style={{
           ...glass,
@@ -624,15 +1204,39 @@ export default function Classroom() {
           left: 16,
           padding: "12px 18px",
           borderRadius: 18,
-          maxWidth: "calc(100% - 32px)",
+          maxWidth: "calc(100% - 200px)",
           pointerEvents: "none",
           userSelect: "none",
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 18 }}>Classroom</div>
+        <div style={{ fontWeight: 700, fontSize: 18 }}>Classroom &amp; Campus</div>
         <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>Drag to rotate · right-drag to pan · scroll or pinch to zoom</div>
       </div>
 
+      {/* Top Right Day / Night Toggle Pill */}
+      <div
+        role="group"
+        aria-label="Time of day"
+        style={{
+          ...glass,
+          position: "absolute",
+          top: 16,
+          right: 16,
+          display: "flex",
+          gap: 4,
+          padding: 5,
+          borderRadius: 999,
+        }}
+      >
+        <button style={btn(!isNight)} aria-pressed={!isNight} onClick={() => setIsNight(false)}>
+          ☀ Day
+        </button>
+        <button style={btn(isNight)} aria-pressed={isNight} onClick={() => setIsNight(true)}>
+          🌙 Night
+        </button>
+      </div>
+
+      {/* Bottom Camera & Labels Bar */}
       <div
         style={{
           ...glass,
@@ -653,6 +1257,8 @@ export default function Classroom() {
         <button style={btn(false)} onClick={() => api.current?.zoom(1.35)} aria-label="Zoom out">−</button>
         <button style={btn(false)} onClick={() => api.current?.zoom(0.72)} aria-label="Zoom in">+</button>
         <button style={btn(activeView === "overview")} onClick={() => handleGo("overview")}>Overview</button>
+        <button style={btn(activeView === "campus")} onClick={() => handleGo("campus")}>Campus</button>
+        <button style={btn(activeView === "river")} onClick={() => handleGo("river")}>River</button>
         <button style={btn(activeView === "top")} onClick={() => handleGo("top")}>Top view</button>
         <button style={btn(activeView === "board")} onClick={() => handleGo("board")}>Board</button>
         <button style={btn(activeView === "seat")} onClick={() => handleGo("seat")}>Seat view</button>

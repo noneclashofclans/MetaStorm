@@ -8,6 +8,7 @@ import EventHall from './pages/Event_hall'
 import Classroom from './pages/Classroom'
 import OfficeLounge from './pages/OfficeLounge'
 import Forest from './pages/Forest'
+import AvatarSelect from './pages/AvatarSelect'
 
 const App = () => {
   return (
@@ -20,6 +21,7 @@ const App = () => {
       <Route path='/classroom' element={<Classroom />}></Route>
       <Route path='/office' element={<OfficeLounge />}></Route>
       <Route path='/forest' element={<Forest />}></Route>
+      <Route path='/avatar-select' element={<AvatarSelect />}></Route>
     </Routes>
   )
 }

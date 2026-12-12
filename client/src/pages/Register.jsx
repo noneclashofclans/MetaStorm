@@ -1,11 +1,12 @@
 import { useState } from "react";
+import axios from 'axios';
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
 import "../index.css";
 import "./Auth.css";
 
-const API = import.meta.env.VITE_API_URL ?? "/api";
+const BACKEND_URL = 'http://localhost:7000';
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 function Field({ id, label, error, ...props }) {
@@ -77,32 +78,19 @@ export default function Register() {
 
     setLoading(true);
     try {
-      let res;
-      try {
-        res = await fetch(`${API}/auth/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            username: name,
-            email: form.email.trim(),
-            password: form.password,
-          }),
-        });
-      } catch {
-        throw new Error("Can't reach the server. Check your connection and try again.");
-      }
+      const response = await axios.post(`${BACKEND_URL}/api/signup`, {
+        username: name,
+        email: form.email.trim(),
+        password: form.password,
+        confirmPassword: form.confirm,
+      });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || "Could not create your account. Try again.");
-
-      if (data.token) {
-        localStorage.setItem("token", data.token);
-        navigate("/dashboard");
-      } else {
-        navigate("/signin");
+      if (response.data) {
+        alert('Registration successfull');
+        navigate('/signin');
       }
     } catch (err) {
-      setServerError(err.message);
+      setServerError(err.response?.data?.message || err.message || 'Registration failed');
     } finally {
       setLoading(false);
     }
@@ -114,7 +102,7 @@ export default function Register() {
       <Navbar
         links={[{ href: "/", label: "Home" }]}
         logoHref="/"
-        ctaHref="/singin"
+        ctaHref="/signin"
         ctaLabel="Log in"
       />
 
