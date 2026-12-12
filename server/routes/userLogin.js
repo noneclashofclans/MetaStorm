@@ -111,7 +111,7 @@ router.post('/signin', async(req, res) => {
             return res.status(401).json({message : "password given is invalid"});
         }
 
-        const payload = { _id : user._id, type : "user" };
+        const payload = { _id : user._id, email: user.email, type : "user" };
 
         const token = jwt.sign(payload, process.env.JWT_SECRET_KEY, { expiresIn: '10d'} );
 

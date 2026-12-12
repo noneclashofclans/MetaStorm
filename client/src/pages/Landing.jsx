@@ -1,6 +1,24 @@
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
+import { Link } from "react-router-dom";
 import "../index.css";
+
+const isLoggedIn = () => {
+  const token = localStorage.getItem("token");
+  if (!token || token === "null" || token === "undefined") return false;
+
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      localStorage.removeItem("token");
+      return false;
+    }
+    return true;
+  } catch {
+    localStorage.removeItem("token");
+    return false;
+  }
+};
 
 
 const features = [
@@ -82,7 +100,22 @@ function Scene() {
   );
 }
 
+function CtaButton({ loggedIn }) {
+  return loggedIn ? (
+    <Link className="ms-btn" to="/dashboard">
+      Go to dashboard
+    </Link>
+  ) : (
+    <Link className="ms-btn" to="/signup">
+      Create a free account
+    </Link>
+  );
+}
+
+
 export default function Landing() {
+  const loggedIn = isLoggedIn();
+
   return (
     <div className="ms">
       <div className="ms-bg" aria-hidden="true">
@@ -108,9 +141,7 @@ export default function Landing() {
               seconds.
             </p>
             <div className="ms-cta-row">
-              <a className="ms-btn" href="/signin">
-                Create a free space
-              </a>
+              <CtaButton loggedIn={loggedIn} />
             </div>
           </div>
           <Scene />
@@ -144,9 +175,7 @@ export default function Landing() {
         <section id="join" className="ms-final glass">
           <h2>Ready to walk in?</h2>
           <p>Make your first space for free. Invite anyone with a link.</p>
-          <a className="ms-btn" href="/signin">
-            Create a free space
-          </a>
+          <CtaButton loggedIn={loggedIn} />
         </section>
       </main>
 

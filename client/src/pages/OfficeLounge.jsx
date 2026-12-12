@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
+import { useNavigate } from "react-router-dom";
+import { AvatarController } from "../components/AvatarPlayer";
 
 const MIN_DIST = 4;
 const MAX_DIST = 170;
@@ -1120,6 +1122,18 @@ function Clouds() {
 // turn an avatar at `from` so it looks at `to` (avatars face +z at ry = 0)
 const faceTo = ([fx, , fz], [tx, , tz]) => Math.atan2(tx - fx, tz - fz);
 
+const isBlockedLounge = (x, z) => {
+  if (x > -12 && x < -2 && z > -11.8 && z < -4.8) return true;   // TV lounge & sofas
+  if (x < -11.2 && z > 1 && z < 11.4) return true;                // pantry, kitchen island & fridge
+  if (Math.hypot(x + 2.5, z - 5.5) < 1.3) return true;            // high-top 1
+  if (Math.hypot(x - 3.4, z - 3.4) < 1.3) return true;            // high-top 2
+  if (x > 0.2 && x < 7.8 && z < -9.3) return true;                // phone booths
+  if (x > 9.3 && x < 16.5 && z < -4.8) return true;               // ping-pong table & beanbags
+  if (x > 12.2 && z > -0.2 && z < 5.6) return true;               // library nook
+  if (x > 4.6 && x < 9.4 && z > 7.7 && z < 10.2) return true;     // reception desk
+  return false;
+};
+
 function Room({ showLabels }) {
   const chatCenter = [-2.5, 0, 5.5];
   const chatPeople = [
@@ -1378,16 +1392,35 @@ const VIEW_BUTTONS = [
   ["city", "City"],
 ];
 
-export default function OfficeLounge() {
+export default function OfficeLounge({ space }) {
+  const navigate = useNavigate();
   const api = useRef(null);
   const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
+  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
 
   const handleGo = (view) => {
+    setWalk(false);
     setActiveView(view);
     api.current?.go(view);
+  };
+
+  const handleZoom = (f) => {
+    setWalk(false);
+    api.current?.zoom(f);
+  };
+
+  const toggleWalk = () => {
+    if (walk) {
+      setWalk(false);
+      setActiveView("overview");
+      api.current?.go("overview");
+    } else {
+      setActiveView("");
+      setWalk(true);
+    }
   };
 
   return (
@@ -1395,7 +1428,7 @@ export default function OfficeLounge() {
       <Canvas
         shadows
         dpr={[1, 2]}
-        style={{ width: "100%", height: "100%", display: "block", cursor: "grab" }}
+        style={{ width: "100%", height: "100%", display: "block", cursor: walk ? "default" : "grab" }}
         camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 600 }}
       >
         <color attach="background" args={["#8ecbff"]} />
@@ -1413,6 +1446,7 @@ export default function OfficeLounge() {
 
         <OrbitControls
           makeDefault
+          enabled={!walk}
           enableRotate
           enablePan
           enableZoom
@@ -1427,6 +1461,16 @@ export default function OfficeLounge() {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+
+        <AvatarController
+          enabled={walk}
+          roomId={space?._id || space?.code || "office-lounge-default"}
+          spawn={{ x: 0, y: 0, z: 9 }}
+          scale={0.5}
+          speed={8}
+          bounds={{ minX: -16, maxX: 16, minZ: -11, maxZ: 11 }}
+          isBlocked={isBlockedLounge}
+        />
       </Canvas>
 
       {/* title */}
@@ -1444,13 +1488,48 @@ export default function OfficeLounge() {
         }}
       >
         <div style={{ fontWeight: 700, fontSize: 18 }}>Office Lounge</div>
-        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>Drag to rotate · right-drag to pan · scroll or pinch to zoom</div>
+        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>
+          {walk
+            ? "W A S D to move · Space to jump · drag to look around"
+            : "Drag to rotate · right-drag to pan · scroll or pinch to zoom"}
+        </div>
       </div>
 
-      {/* day / night switch */}
-      <div role="group" aria-label="Time of day" style={{ ...glass, position: "absolute", top: 16, right: 16, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
-        <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
-        <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+      {/* Top Right Controls */}
+      <div
+        style={{
+          position: "absolute",
+          top: 16,
+          right: 16,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+        }}
+      >
+        <div
+          role="group"
+          aria-label="Time of day"
+          style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}
+        >
+          <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
+          <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+        </div>
+
+        <div style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
+          <button style={btn(false)} onClick={() => navigate("/avatar-select")}>
+            Change Avatar
+          </button>
+          <button
+            style={{
+              ...btn(false),
+              background: "rgba(255,122,107,.24)",
+              color: "#ffd9d4",
+            }}
+            onClick={() => navigate("/dashboard")}
+          >
+            Exit Space
+          </button>
+        </div>
       </div>
 
       {/* controls */}
@@ -1471,8 +1550,9 @@ export default function OfficeLounge() {
           pointerEvents: "none",
         }}
       >
-        <button style={btn(false)} onClick={() => api.current?.zoom(1.35)} aria-label="Zoom out">−</button>
-        <button style={btn(false)} onClick={() => api.current?.zoom(0.72)} aria-label="Zoom in">+</button>
+        <button style={btn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
+        <button style={btn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
+        <button style={btn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
         {VIEW_BUTTONS.map(([id, text]) => (
           <button key={id} style={btn(activeView === id)} onClick={() => handleGo(id)}>
             {text}

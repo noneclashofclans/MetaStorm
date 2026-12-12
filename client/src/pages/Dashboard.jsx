@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
+import { AVATARS, renderThumbnails } from "../components/Avatar";
+import { spacePath } from "../utils/spaceMaps";
 import "../index.css";
 import "./Dashboard.css";
 
-const API = import.meta.env.VITE_API_URL ?? "/api";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
 
 const NAV = [
   { href: "#about", label: "About" },
@@ -17,6 +19,7 @@ const TEMPLATES = [
   { id: "classroom", name: "Classroom", icon: "🎓", from: "#5ce1e6", to: "#2b6cff", desc: "Rows of desks, a board, computers and a reading corner." },
   { id: "office", name: "Office", icon: "🏢", from: "#ffa24a", to: "#ff6a3d", desc: "TV lounge, pantry, phone booths and a game zone." },
   { id: "event", name: "Event hall", icon: "🎤", from: "#ff7a6b", to: "#12b8c4", desc: "A stage, big screen, seating and networking tables." },
+  { id: "forest", name: "Forest", icon: "🌲", from: "#6fdc8c", to: "#1f8a4c", desc: "Tall pines, a campfire clearing, a stream and winding trails." },
 ];
 
 const tplOf = (id) => TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
@@ -27,6 +30,23 @@ const toTimestamp = (val) => {
   const parsed = Date.parse(val);
   return Number.isNaN(parsed) ? 0 : parsed;
 };
+
+const hasAvatar = () => localStorage.getItem("avatarIndex") !== null;
+
+/* avatar thumbnails are drawn once and reused */
+let thumbCache = null;
+function useThumbs() {
+  const [thumbs, setThumbs] = useState(thumbCache);
+  useEffect(() => {
+    if (thumbCache) return;
+    const id = requestAnimationFrame(() => {
+      thumbCache = renderThumbnails();
+      setThumbs(thumbCache);
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return thumbs;
+}
 
 /* ---------- API helper: adds the login token and turns errors into Error(message) ---------- */
 async function api(path, { method = "GET", body } = {}) {
@@ -87,15 +107,25 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-/* Create flow: 1) name the space  ->  2) choose a map  ->  create */
+/* Create flow: 1) name  ->  2) map  ->  3) avatar  ->  create and enter */
 function CreateFlow({ onCreate, onClose }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [tpl, setTpl] = useState(null);
+  const [avatar, setAvatar] = useState(() => {
+    const saved = Number(localStorage.getItem("avatarIndex"));
+    return Number.isInteger(saved) && AVATARS[saved] ? saved : 0;
+  });
+  const [displayName, setDisplayName] = useState(
+    () => localStorage.getItem("displayName") || ""
+  );
+  const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const thumbs = useThumbs();
 
   const cleanName = name.trim();
+  const titles = { 1: "Name your space", 2: "Choose a map", 3: "Choose your avatar" };
 
   const goNext = (e) => {
     e.preventDefault();
@@ -107,34 +137,38 @@ function CreateFlow({ onCreate, onClose }) {
     setBusy(true);
     setError("");
     try {
-      await onCreate({ name: cleanName, template: tpl });
+      await onCreate({
+        name: cleanName,
+        template: tpl,
+        avatarIndex: avatar,
+        displayName: displayName.trim() || AVATARS[avatar]?.name || "Player",
+      });
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   };
 
+  const stepClass = (n) => (step === n ? "on" : step > n ? "done" : "");
+  const avatarList = AVATARS.map((a, i) => ({ ...a, i })).filter(
+    (a) => filter === "all" || a.g === filter
+  );
+
   return (
-    <Modal
-      title={step === 1 ? "Name your space" : "Choose a map"}
-      onClose={onClose}
-    >
+    <Modal title={titles[step]} onClose={onClose}>
       <ol className="dash-steps" aria-label="Progress">
-        <li
-          className={step === 1 ? "on" : "done"}
-          aria-current={step === 1 ? "step" : undefined}
-        >
+        <li className={stepClass(1)} aria-current={step === 1 ? "step" : undefined}>
           <span>1</span> Name
         </li>
-        <li
-          className={step === 2 ? "on" : ""}
-          aria-current={step === 2 ? "step" : undefined}
-        >
+        <li className={stepClass(2)} aria-current={step === 2 ? "step" : undefined}>
           <span>2</span> Map
+        </li>
+        <li className={stepClass(3)} aria-current={step === 3 ? "step" : undefined}>
+          <span>3</span> Avatar
         </li>
       </ol>
 
-      {step === 1 ? (
+      {step === 1 && (
         <form onSubmit={goNext}>
           <label className="dash-label" htmlFor="sp-name">
             Space name
@@ -155,7 +189,9 @@ function CreateFlow({ onCreate, onClose }) {
             Next: choose a map
           </button>
         </form>
-      ) : (
+      )}
+
+      {step === 2 && (
         <div>
           <p className="dash-hint dash-hint-top">
             Pick the room for <strong>{cleanName}</strong>.
@@ -185,6 +221,75 @@ function CreateFlow({ onCreate, onClose }) {
             ))}
           </div>
 
+          <div className="dash-modal-actions">
+            <button
+              type="button"
+              className="ms-btn ghost glass dash-sm"
+              onClick={() => setStep(1)}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className="ms-btn dash-sm"
+              onClick={() => setStep(3)}
+              disabled={!tpl}
+            >
+              Next: choose avatar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div>
+          <div className="dash-tabs glass" role="tablist">
+            {[["all", "All"], ["m", "Male"], ["f", "Female"]].map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={filter === k}
+                className={filter === k ? "on" : ""}
+                onClick={() => setFilter(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="dash-avgrid" role="radiogroup" aria-label="Avatar">
+            {avatarList.map((a) => (
+              <button
+                type="button"
+                key={a.i}
+                role="radio"
+                aria-checked={avatar === a.i}
+                className={"dash-avcard" + (avatar === a.i ? " on" : "")}
+                onClick={() => setAvatar(a.i)}
+              >
+                {thumbs ? (
+                  <img src={thumbs[a.i]} alt="" width="64" height="64" />
+                ) : (
+                  <span className="dash-avph" />
+                )}
+                <b>{a.name}</b>
+              </button>
+            ))}
+          </div>
+
+          <label className="dash-label" htmlFor="sp-display">
+            Display name
+          </label>
+          <input
+            id="sp-display"
+            className="dash-input"
+            value={displayName}
+            maxLength={20}
+            placeholder={AVATARS[avatar]?.name}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+
           {error && (
             <p className="dash-error" role="alert">
               {error}
@@ -195,7 +300,7 @@ function CreateFlow({ onCreate, onClose }) {
             <button
               type="button"
               className="ms-btn ghost glass dash-sm"
-              onClick={() => setStep(1)}
+              onClick={() => setStep(2)}
               disabled={busy}
             >
               Back
@@ -204,9 +309,9 @@ function CreateFlow({ onCreate, onClose }) {
               type="button"
               className="ms-btn dash-sm"
               onClick={submit}
-              disabled={!tpl || busy}
+              disabled={busy}
             >
-              {busy ? "Creating…" : "Create space"}
+              {busy ? "Creating…" : "Create & enter"}
             </button>
           </div>
         </div>
@@ -219,7 +324,7 @@ function CodeForm({ onJoin }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const ok = code.trim().length >= 4;
+  const ok = code.trim().length === 6;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -244,7 +349,7 @@ function CodeForm({ onJoin }) {
         className="dash-input"
         autoFocus
         value={code}
-        maxLength={8}
+        maxLength={6}
         placeholder="e.g. K7M2QX"
         onChange={(e) => setCode(e.target.value)}
       />
@@ -462,6 +567,14 @@ export default function Dashboard() {
     .sort((a, b) => toTimestamp(b.visited) - toTimestamp(a.visited));
 
   const enter = async (s) => {
+    // no avatar picked yet: choose one first, then come back into this space
+    if (!hasAvatar()) {
+      navigate("/avatar-select", {
+        state: { next: spacePath(s.id, s.template) },
+      });
+      return;
+    }
+
     setToast(`Entering ${s.name}…`);
     try {
       const { space } = await api(`/spaces/${s.id}/enter`, { method: "POST" });
@@ -470,22 +583,25 @@ export default function Dashboard() {
           all.map((x) => ((x.id || x._id) === (space.id || space._id) ? space : x))
         );
       }
-      navigate(`/space/${s.id}`);
+      // e.g. an event hall space opens at /space/<id>/event_hall
+      navigate(spacePath(s.id, space?.template || s.template));
     } catch (err) {
       if (!authFailed(err)) setToast(err.message);
     }
   };
 
-  const create = async ({ name, template }) => {
+  const create = async ({ name, template, avatarIndex, displayName }) => {
     try {
       const { space } = await api("/spaces", {
         method: "POST",
         body: { name, template },
       });
+      localStorage.setItem("avatarIndex", String(avatarIndex));
+      localStorage.setItem("displayName", displayName);
       setSpaces((all) => [space, ...all]);
       setModal(null);
       setTab("mine");
-      setToast(`${space.name} created. Code: ${space.code}`);
+      navigate(spacePath(space.id, space.template));
     } catch (err) {
       if (authFailed(err)) return;
       throw err;

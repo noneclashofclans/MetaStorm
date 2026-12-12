@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
+import { useNavigate } from "react-router-dom";
+import { AvatarController } from "../components/AvatarPlayer";
 
 const MIN_DIST = 4;
 const MAX_DIST = 110;
@@ -1109,6 +1111,21 @@ function Rig({ apiRef }) {
   return null;
 }
 
+const inRect = (x, z, x1, x2, z1, z2) => x >= x1 && x <= x2 && z >= z1 && z <= z2;
+
+const isBlockedClassroom = (x, z) => {
+  const door = Math.abs(x) < 1.3;
+  if (inRect(x, z, -16.2, 16.2, 11.85, 12.15) && !door) return true; 
+  if (inRect(x, z, -16.2, 16.2, -12.15, -11.85)) return true;       
+  if (inRect(x, z, -16.15, -15.85, -12.2, 12.2)) return true;       
+  if (inRect(x, z, 15.85, 16.15, -12.2, 12.2)) return true;         
+  if (x > 23.6 && x < 30.4 && Math.abs(z - 12) > 1.6) return true;   
+  if (inRect(x, z, -34.5, -21.5, -15.5, -4.5)) return true;         
+  if (inRect(x, z, -34, -22, 10.5, 21.5)) return true;               
+  if (inRect(x, z, -9, 9, -30.5, -21.5)) return true;               
+  return false;
+};
+
 /* ---------- Page ---------- */
 
 const glass = {
@@ -1133,15 +1150,34 @@ const btn = (on) => ({
   transition: "background 0.2s ease, transform 0.15s ease",
 });
 
-export default function Classroom() {
+export default function Classroom({ space }) {
+  const navigate = useNavigate();
   const api = useRef(null);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
   const [isNight, setIsNight] = useState(false);
+  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
 
   const handleGo = (view) => {
+    setWalk(false);
     setActiveView(view);
     api.current?.go(view);
+  };
+
+  const handleZoom = (f) => {
+    setWalk(false);
+    api.current?.zoom(f);
+  };
+
+  const toggleWalk = () => {
+    if (walk) {
+      setWalk(false);
+      setActiveView("overview");
+      api.current?.go("overview");
+    } else {
+      setActiveView("");
+      setWalk(true);
+    }
   };
 
   const skyColor = isNight ? "#04121f" : "#6bb8f2";
@@ -1151,7 +1187,7 @@ export default function Classroom() {
       <Canvas
         shadows
         dpr={[1, 2]}
-        style={{ width: "100%", height: "100%", display: "block", cursor: "grab" }}
+        style={{ width: "100%", height: "100%", display: "block", cursor: walk ? "default" : "grab" }}
         camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 260 }}
       >
         <color attach="background" args={[skyColor]} />
@@ -1179,6 +1215,7 @@ export default function Classroom() {
 
         <OrbitControls
           makeDefault
+          enabled={!walk}
           enableRotate
           enablePan
           enableZoom
@@ -1193,6 +1230,16 @@ export default function Classroom() {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+
+        <AvatarController
+          enabled={walk}
+          roomId={space?._id || space?.code || "classroom-default"}
+          spawn={{ x: 0, y: 0, z: 9 }}
+          scale={0.5}
+          speed={10}
+          bounds={{ minX: -56, maxX: 64, minZ: -46, maxZ: 46 }}
+          isBlocked={isBlockedClassroom}
+        />
       </Canvas>
 
       {/* Top Left Title */}
@@ -1210,30 +1257,63 @@ export default function Classroom() {
         }}
       >
         <div style={{ fontWeight: 700, fontSize: 18 }}>Classroom &amp; Campus</div>
-        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>Drag to rotate · right-drag to pan · scroll or pinch to zoom</div>
+        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>
+          {walk
+            ? "W A S D to move · Space to jump · drag to look around"
+            : "Drag to rotate · right-drag to pan · scroll or pinch to zoom"}
+        </div>
       </div>
 
-      {/* Top Right Day / Night Toggle Pill */}
+      {/* Top Right Controls */}
       <div
-        role="group"
-        aria-label="Time of day"
         style={{
-          ...glass,
           position: "absolute",
           top: 16,
           right: 16,
           display: "flex",
-          gap: 4,
-          padding: 5,
-          borderRadius: 999,
+          alignItems: "center",
+          gap: 8,
         }}
       >
-        <button style={btn(!isNight)} aria-pressed={!isNight} onClick={() => setIsNight(false)}>
-          ☀ Day
-        </button>
-        <button style={btn(isNight)} aria-pressed={isNight} onClick={() => setIsNight(true)}>
-          🌙 Night
-        </button>
+        <div
+          role="group"
+          aria-label="Time of day"
+          style={{
+            ...glass,
+            display: "flex",
+            gap: 4,
+            padding: 5,
+            borderRadius: 999,
+          }}
+        >
+          <button style={btn(!isNight)} aria-pressed={!isNight} onClick={() => setIsNight(false)}>
+            ☀ Day
+          </button>
+          <button style={btn(isNight)} aria-pressed={isNight} onClick={() => setIsNight(true)}>
+            🌙 Night
+          </button>
+        </div>
+
+        <div
+          style={{
+            ...glass,
+            display: "flex",
+            gap: 4,
+            padding: 5,
+            borderRadius: 999,
+          }}
+        >
+          <button
+            style={{
+              ...btn(false),
+              background: "rgba(255,122,107,.24)",
+              color: "#ffd9d4",
+            }}
+            onClick={() => navigate("/dashboard")}
+          >
+            Exit Space
+          </button>
+        </div>
       </div>
 
       {/* Bottom Camera & Labels Bar */}
@@ -1254,8 +1334,9 @@ export default function Classroom() {
           pointerEvents: "none",
         }}
       >
-        <button style={btn(false)} onClick={() => api.current?.zoom(1.35)} aria-label="Zoom out">−</button>
-        <button style={btn(false)} onClick={() => api.current?.zoom(0.72)} aria-label="Zoom in">+</button>
+        <button style={btn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
+        <button style={btn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
+        <button style={btn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
         <button style={btn(activeView === "overview")} onClick={() => handleGo("overview")}>Overview</button>
         <button style={btn(activeView === "campus")} onClick={() => handleGo("campus")}>Campus</button>
         <button style={btn(activeView === "river")} onClick={() => handleGo("river")}>River</button>

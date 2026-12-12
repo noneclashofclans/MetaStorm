@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
+import { useNavigate } from "react-router-dom";
+import { AvatarController } from "../components/AvatarPlayer";
 
 
 const MIN_DIST = 4;
@@ -968,6 +970,15 @@ function Rig({ apiRef }) {
   return null;
 }
 
+const isBlockedForest = (x, z) => {
+  if (dist(x, z, CAMP) < 1.5) return true;    // campfire pit
+  if (dist(x, z, POND) < 5.6) return true;    // pond water
+  if (dist(x, z, CABIN) < 4.5) return true;   // log cabin
+  if (dist(x, z, [-7.5, 6.5]) < 1.8) return true; // tent 1
+  if (dist(x, z, [-9.2, 2.2]) < 1.8) return true; // tent 2
+  return false;
+};
+
 function World({ showLabels }) {
   const seatPeople = [
     { a: 0.5, person: { shirt: "#ff7a6b", hair: "#2c1e16", holding: "stick", phase: 0.4 } },
@@ -1052,16 +1063,35 @@ const VIEW_BUTTONS = [
   ["forest", "Deep forest"],
 ];
 
-export default function Forest() {
+export default function Forest({ space }) {
+  const navigate = useNavigate();
   const api = useRef(null);
   const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
+  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
 
   const handleGo = (view) => {
+    setWalk(false);
     setActiveView(view);
     api.current?.go(view);
+  };
+
+  const handleZoom = (f) => {
+    setWalk(false);
+    api.current?.zoom(f);
+  };
+
+  const toggleWalk = () => {
+    if (walk) {
+      setWalk(false);
+      setActiveView("overview");
+      api.current?.go("overview");
+    } else {
+      setActiveView("");
+      setWalk(true);
+    }
   };
 
   return (
@@ -1069,7 +1099,7 @@ export default function Forest() {
       <Canvas
         shadows
         dpr={[1, 2]}
-        style={{ width: "100%", height: "100%", display: "block", cursor: "grab" }}
+        style={{ width: "100%", height: "100%", display: "block", cursor: walk ? "default" : "grab" }}
         camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 600 }}
       >
         <color attach="background" args={["#8ecbff"]} />
@@ -1082,6 +1112,7 @@ export default function Forest() {
 
         <OrbitControls
           makeDefault
+          enabled={!walk}
           enableRotate
           enablePan
           enableZoom
@@ -1096,6 +1127,16 @@ export default function Forest() {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+
+        <AvatarController
+          enabled={walk}
+          roomId={space?._id || space?.code || "forest-default"}
+          spawn={{ x: 0, y: 0, z: 6 }}
+          scale={0.5}
+          speed={10}
+          bounds={{ minX: -54, maxX: 54, minZ: -54, maxZ: 54 }}
+          isBlocked={isBlockedForest}
+        />
       </Canvas>
 
       {/* title */}
@@ -1113,17 +1154,45 @@ export default function Forest() {
         }}
       >
         <div style={{ fontWeight: 700, fontSize: 18 }}>Forest Camp</div>
-        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>Drag to rotate · right-drag to pan · scroll or pinch to zoom</div>
+        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>
+          {walk
+            ? "W A S D to move · Space to jump · drag to look around"
+            : "Drag to rotate · right-drag to pan · scroll or pinch to zoom"}
+        </div>
       </div>
 
-      {/* global day / night switch */}
+      {/* Top Right Controls */}
       <div
-        role="group"
-        aria-label="Time of day"
-        style={{ ...glass, position: "absolute", top: 16, right: 16, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}
+        style={{
+          position: "absolute",
+          top: 16,
+          right: 16,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+        }}
       >
-        <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
-        <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+        <div
+          role="group"
+          aria-label="Time of day"
+          style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}
+        >
+          <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
+          <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+        </div>
+
+        <div style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
+          <button
+            style={{
+              ...btn(false),
+              background: "rgba(255,122,107,.24)",
+              color: "#ffd9d4",
+            }}
+            onClick={() => navigate("/dashboard")}
+          >
+            Exit Space
+          </button>
+        </div>
       </div>
 
       {/* controls */}
@@ -1144,8 +1213,9 @@ export default function Forest() {
           pointerEvents: "none",
         }}
       >
-        <button style={btn(false)} onClick={() => api.current?.zoom(1.35)} aria-label="Zoom out">−</button>
-        <button style={btn(false)} onClick={() => api.current?.zoom(0.72)} aria-label="Zoom in">+</button>
+        <button style={btn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
+        <button style={btn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
+        <button style={btn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
         {VIEW_BUTTONS.map(([id, text]) => (
           <button key={id} style={btn(activeView === id)} onClick={() => handleGo(id)}>
             {text}

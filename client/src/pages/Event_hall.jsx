@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
+import { useNavigate } from "react-router-dom";
+import { AvatarController } from "../components/AvatarPlayer";
 
 const MIN_DIST = 5;
 const MAX_DIST = 170;
@@ -1394,6 +1396,20 @@ function Rig({ apiRef }) {
   return null;
 }
 
+const inRect = (x, z, x1, x2, z1, z2) => x >= x1 && x <= x2 && z >= z1 && z <= z2;
+
+const isBlockedEventHall = (x, z) => {
+  const door = Math.abs(x) < 2.2;
+  if (inRect(x, z, -22.2, 22.2, 15.85, 16.15) && !door) return true; // south glass wall (entrance gap)
+  if (inRect(x, z, -22.2, 22.2, -16.15, -15.85)) return true;      // north glass wall
+  if (inRect(x, z, -22.15, -21.85, -16.2, 16.2)) return true;      // west glass wall
+  if (inRect(x, z, 21.85, 22.15, -16.2, 16.2)) return true;        // east glass wall
+  if (inRect(x, z, -8.2, 8.2, -15.9, -10.1)) return true;          // main stage
+  if (inRect(x, z, -21.5, -14.0, -1.5, 10.5)) return true;         // catering buffet zone
+  if (inRect(x, z, 14.0, 21.9, 1.0, 15.5)) return true;            // washroom suites
+  return false;
+};
+
 
 /* ---------- Page ---------- */
 
@@ -1431,21 +1447,40 @@ const VIEW_BUTTONS = [
   ["city", "City"],
 ];
 
-export default function EventHall() {
+export default function EventHall({ space }) {
+  const navigate = useNavigate();
   const api = useRef(null);
   const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
+  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
 
   const handleGo = (view) => {
+    setWalk(false);
     setActiveView(view);
     api.current?.go(view);
   };
 
+  const handleZoom = (f) => {
+    setWalk(false);
+    api.current?.zoom(f);
+  };
+
+  const toggleWalk = () => {
+    if (walk) {
+      setWalk(false);
+      setActiveView("overview");
+      api.current?.go("overview");
+    } else {
+      setActiveView("");
+      setWalk(true);
+    }
+  };
+
   return (
     <div style={{ position: "relative", width: "100%", height: "100vh", background: night ? "#050b1c" : "#8ecbff", overflow: "hidden", touchAction: "none", transition: "background .6s" }}>
-      <Canvas shadows dpr={[1, 2]} style={{ width: "100%", height: "100%", display: "block", cursor: "grab" }} camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 600 }}>
+      <Canvas shadows dpr={[1, 2]} style={{ width: "100%", height: "100%", display: "block", cursor: walk ? "default" : "grab" }} camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 600 }}>
         <color attach="background" args={["#8ecbff"]} />
         <fog attach="fog" args={["#8ecbff", 120, 340]} />
 
@@ -1460,22 +1495,62 @@ export default function EventHall() {
         </SkyCtx.Provider>
 
         <OrbitControls
-          makeDefault enableRotate enablePan enableZoom enableDamping
+          makeDefault enabled={!walk} enableRotate enablePan enableZoom enableDamping
           dampingFactor={0.08} rotateSpeed={0.85} panSpeed={0.9} zoomSpeed={0.9}
           minDistance={MIN_DIST} maxDistance={MAX_DIST} maxPolarAngle={Math.PI / 2 - 0.03}
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+
+        <AvatarController
+          enabled={walk}
+          roomId={space?._id || space?.code || "eventhall-default"}
+          spawn={{ x: 0, y: 0, z: 12 }}
+          scale={0.5}
+          speed={10}
+          bounds={{ minX: -120, maxX: 120, minZ: -110, maxZ: 140 }}
+          isBlocked={isBlockedEventHall}
+        />
       </Canvas>
 
       <div style={{ ...glass, position: "absolute", top: 16, left: 16, padding: "12px 18px", borderRadius: 18, maxWidth: "calc(100% - 200px)", pointerEvents: "none", userSelect: "none" }}>
         <div style={{ fontWeight: 700, fontSize: 18 }}>Grand Event &amp; Conference Hall</div>
-        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>Drag to rotate · right-drag to pan · scroll or pinch to zoom</div>
+        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>
+          {walk
+            ? "W A S D to move · Space to jump · drag to look around"
+            : "Drag to rotate · right-drag to pan · scroll or pinch to zoom"}
+        </div>
       </div>
 
-      <div role="group" aria-label="Time of day" style={{ ...glass, position: "absolute", top: 16, right: 16, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
-        <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
-        <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+      {/* Top Right Controls */}
+      <div
+        style={{
+          position: "absolute",
+          top: 16,
+          right: 16,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+        }}
+      >
+        <div role="group" aria-label="Time of day" style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
+          <button style={btn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
+          <button style={btn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
+        </div>
+
+        <div style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
+    
+          <button
+            style={{
+              ...btn(false),
+              background: "rgba(255,122,107,.24)",
+              color: "#ffd9d4",
+            }}
+            onClick={() => navigate("/dashboard")}
+          >
+            Exit Space
+          </button>
+        </div>
       </div>
 
       <div
@@ -1484,8 +1559,9 @@ export default function EventHall() {
           justifyContent: "center", gap: 6, padding: 8, borderRadius: 28, maxWidth: "calc(100% - 24px)", pointerEvents: "none",
         }}
       >
-        <button style={btn(false)} onClick={() => api.current?.zoom(1.35)} aria-label="Zoom out">−</button>
-        <button style={btn(false)} onClick={() => api.current?.zoom(0.72)} aria-label="Zoom in">+</button>
+        <button style={btn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
+        <button style={btn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
+        <button style={btn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
         {VIEW_BUTTONS.map(([id, text]) => (
           <button key={id} style={btn(activeView === id)} onClick={() => handleGo(id)}>{text}</button>
         ))}

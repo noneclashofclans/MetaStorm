@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import * as THREE from "three";
 import Navbar from "../components/Navbar";
 import Planets from "../components/Planets";
 import { AVATARS, buildModel, animateLimbs, disposeObj, renderThumbnails } from "../components/Avatar";
 import "../index.css";
 import "./AvatarSelect.css";
+
+import { useLocation, useNavigate } from "react-router-dom";
 
 
 const TABS = [
@@ -14,7 +15,6 @@ const TABS = [
   ["f", "Female"],
 ];
 
-/* ---------- live 3D preview (drag to spin) ---------- */
 
 function Preview({ index, walking }) {
   const mount = useRef(null);
@@ -131,6 +131,8 @@ function Preview({ index, walking }) {
 
 export default function AvatarSelect({ allowed = null, taken = [], onSave }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const next = location.state?.next;
   const usable = (i) => (!allowed || allowed.includes(i)) && !taken.includes(i);
 
   const [index, setIndex] = useState(() => {
@@ -160,13 +162,13 @@ export default function AvatarSelect({ allowed = null, taken = [], onSave }) {
     localStorage.setItem("avatarIndex", String(index));
     localStorage.setItem("displayName", display);
     if (onSave) onSave({ index, name: display });
-    else navigate("/dashboard");
+    else navigate(next || "/dashboard");
   };
 
   return (
     <div className="ms">
       <Planets />
-      <Navbar links={[]} logoHref="/" ctaHref="/space" ctaLabel="Enter space" />
+      <Navbar links={[]} logoHref="/" ctaHref="/dashboard" ctaLabel="Dashboard" />
 
       <main className="sel-main">
         <header className="sel-head">
