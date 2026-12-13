@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
-
+import { spacePath } from "../utils/spaceMaps";
 
 const MIN_DIST = 4;
 const MAX_DIST = 120;
@@ -91,8 +91,6 @@ const FOREST = (() => {
   return { trees, rocks, bushes, flowers, shrooms };
 })();
 
-/* ---------- small building blocks ---------- */
-
 function Box({ p, s, c, e, ei = 0.8, rotation = [0, 0, 0], ...rest }) {
   return (
     <mesh position={p} rotation={rotation} castShadow receiveShadow {...rest}>
@@ -111,7 +109,6 @@ function Cyl({ p, r, h, c, e, ei = 0.8, rotation = [0, 0, 0] }) {
   );
 }
 
-// material that glows more as night falls (windows, lanterns, tent doors)
 function GlowMat({ color, base = 1, ...rest }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -121,7 +118,6 @@ function GlowMat({ color, base = 1, ...rest }) {
   return <meshStandardMaterial ref={ref} color={color} emissive={color} emissiveIntensity={0} {...rest} />;
 }
 
-// point light that only switches on at night
 function NightLight({ p, color = "#ffb866", power = 12, distance = 12 }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -131,9 +127,6 @@ function NightLight({ p, color = "#ffb866", power = 12, distance = 12 }) {
   return <pointLight ref={ref} position={p} color={color} intensity={0} distance={distance} decay={2} />;
 }
 
-/* ---------- avatars ---------- */
-
-// Standing avatar. Faces +z by default. `walk` swings legs/arms, `backpack` adds a pack.
 function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", holding = null, walk = false, backpack = false, phase = 0 }) {
   const bodyRef = useRef(null);
   const rArm = useRef(null), lArm = useRef(null), rLeg = useRef(null), lLeg = useRef(null);
@@ -198,7 +191,6 @@ function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c2
   );
 }
 
-// Seated person (log seats, bench). Faces -z, origin = seat centre.
 function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", holding = null, phase = 0 }) {
   const upperRef = useRef(null);
   useFrame(({ clock }) => {
@@ -243,7 +235,7 @@ function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f
 function Hiker() {
   const ref = useRef(null);
   useFrame(({ clock }) => {
-    const raw = (clock.getElapsedTime() * 0.03) % 2; // there and back along the trail
+    const raw = (clock.getElapsedTime() * 0.03) % 2;
     const u = raw < 1 ? raw : 2 - raw;
     const dir = raw < 1 ? 1 : -1;
     const pt = PATH.getPointAt(u);
@@ -259,8 +251,6 @@ function Hiker() {
     </group>
   );
 }
-
-/* ---------- terrain, trees, scatter ---------- */
 
 function Terrain() {
   const geo = useMemo(() => {
@@ -414,8 +404,6 @@ function LanternPost({ u, side = 1.7 }) {
   );
 }
 
-/* ---------- camp ---------- */
-
 function Campfire() {
   const mix = useContext(SkyCtx);
   const light = useRef(null);
@@ -513,8 +501,6 @@ function PicnicTable({ p, ry = 0 }) {
   );
 }
 
-/* ---------- cabin ---------- */
-
 function Smoke({ p }) {
   const refs = useRef([]);
   useFrame(({ clock }) => {
@@ -559,7 +545,6 @@ function Cabin({ p, ry }) {
           <meshStandardMaterial color="#7a4b2a" roughness={0.9} side={THREE.DoubleSide} />
         </mesh>
       ))}
-      {/* door + windows */}
       <Box p={[0, 1.1, 2.72]} s={[1.1, 2.2, 0.08]} c="#2b1d12" />
       {[-2.2, 2.2].map((x) => (
         <group key={x} position={[x, 1.7, 2.72]}>
@@ -574,7 +559,6 @@ function Cabin({ p, ry }) {
         <boxGeometry args={[0.05, 1.0, 1.1]} />
         <GlowMat color="#ffd9a0" base={1.3} />
       </mesh>
-      {/* porch */}
       <Box p={[0, 0.12, 3.5]} s={[5, 0.24, 1.6]} c="#8a5a32" />
       {[-2.3, 2.3].map((x) => (
         <Cyl key={x} p={[x, 1.3, 4.1]} r={0.09} h={2.4} c="#5a3a22" />
@@ -583,15 +567,12 @@ function Cabin({ p, ry }) {
       <Box p={[-1.4, 0.55, 3.9]} s={[1.5, 0.08, 0.4]} c="#6b4423" />
       <Box p={[-1.9, 0.3, 3.9]} s={[0.08, 0.3, 0.35]} c="#6b4423" />
       <Box p={[-0.9, 0.3, 3.9]} s={[0.08, 0.3, 0.35]} c="#6b4423" />
-      {/* chimney */}
       <Box p={[2.6, 4.3, -0.8]} s={[0.8, 3.4, 0.8]} c="#6d7a72" />
       <Smoke p={[2.6, 6.1, -0.8]} />
       <NightLight p={[0, 1.8, 3.6]} power={28} distance={13} />
     </group>
   );
 }
-
-/* ---------- pond ---------- */
 
 function Duck({ r = 2.6, speed = 0.3, phase = 0 }) {
   const ref = useRef(null);
@@ -658,7 +639,6 @@ function Pond() {
         const a = Math.PI * 0.65 + (i / 18) * Math.PI * 0.7;
         return <Cyl key={i} p={[Math.cos(a) * (5.1 + (i % 3) * 0.2), 0.6, Math.sin(a) * (5.1 + (i % 3) * 0.2)]} r={0.03} h={1.2 + (i % 4) * 0.15} c="#6b8a3a" />;
       })}
-      {/* dock */}
       {Array.from({ length: 8 }).map((_, i) => (
         <Box key={i} p={[2.6 + i * 0.4, 0.24, 0]} s={[0.34, 0.08, 1.4]} c="#8a5a32" />
       ))}
@@ -671,13 +651,11 @@ function Pond() {
   );
 }
 
-/* ---------- wildlife ---------- */
-
 function Deer({ p, ry = 0.6 }) {
   const head = useRef(null);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    if (head.current) head.current.rotation.x = Math.max(0, Math.sin(t * 0.5)) * 0.9; // grazing
+    if (head.current) head.current.rotation.x = Math.max(0, Math.sin(t * 0.5)) * 0.9;
   });
   return (
     <group position={p} rotation={[0, ry, 0]}>
@@ -702,8 +680,6 @@ function Deer({ p, ry = 0.6 }) {
     </group>
   );
 }
-
-/* ---------- sky: day/night controller, sun, moon, stars, clouds, fireflies ---------- */
 
 function DayNight({ night, mix }) {
   const scene = useThree((s) => s.scene);
@@ -863,8 +839,6 @@ function Fireflies() {
   );
 }
 
-/* ---------- labels, camera rig, page ---------- */
-
 const at = (x, dy, z) => [x, heightAt(x, z) + dy, z];
 
 const VIEWS = {
@@ -971,11 +945,11 @@ function Rig({ apiRef }) {
 }
 
 const isBlockedForest = (x, z) => {
-  if (dist(x, z, CAMP) < 1.5) return true;    // campfire pit
-  if (dist(x, z, POND) < 5.6) return true;    // pond water
-  if (dist(x, z, CABIN) < 4.5) return true;   // log cabin
-  if (dist(x, z, [-7.5, 6.5]) < 1.8) return true; // tent 1
-  if (dist(x, z, [-9.2, 2.2]) < 1.8) return true; // tent 2
+  if (dist(x, z, CAMP) < 1.5) return true;
+  if (dist(x, z, POND) < 5.6) return true;
+  if (dist(x, z, CABIN) < 4.5) return true;
+  if (dist(x, z, [-7.5, 6.5]) < 1.8) return true;
+  if (dist(x, z, [-9.2, 2.2]) < 1.8) return true;
   return false;
 };
 
@@ -995,7 +969,6 @@ function World({ showLabels }) {
       <Trail />
       <Pond />
 
-      {/* camp */}
       <Campfire />
       {seatPeople.map((s) => (
         <CampSeat key={s.a} a={s.a} person={s.person} />
@@ -1066,11 +1039,18 @@ const VIEW_BUTTONS = [
 export default function Forest({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
-  const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
+  const mix = useRef(0);
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
-  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
+  const [walk, setWalk] = useState(Boolean(space));
+
+  const exitSpace = () =>
+    space?.id
+      ? navigate("/avatar-select", {
+          state: { next: spacePath(space.id, space.template || "forest") },
+        })
+      : navigate("/dashboard");
 
   const handleGo = (view) => {
     setWalk(false);
@@ -1130,16 +1110,17 @@ export default function Forest({ space }) {
 
         <AvatarController
           enabled={walk}
-          roomId={space?._id || space?.code || "forest-default"}
+          roomId={space?.id || space?.code}
           spawn={{ x: 0, y: 0, z: 6 }}
           scale={0.5}
           speed={10}
           bounds={{ minX: -54, maxX: 54, minZ: -54, maxZ: 54 }}
           isBlocked={isBlockedForest}
+          getHeight={heightAt}
+          groundHeight={heightAt}
         />
       </Canvas>
 
-      {/* title */}
       <div
         style={{
           ...glass,
@@ -1161,7 +1142,6 @@ export default function Forest({ space }) {
         </div>
       </div>
 
-      {/* Top Right Controls */}
       <div
         style={{
           position: "absolute",
@@ -1188,14 +1168,13 @@ export default function Forest({ space }) {
               background: "rgba(255,122,107,.24)",
               color: "#ffd9d4",
             }}
-            onClick={() => navigate("/dashboard")}
+            onClick={exitSpace}
           >
             Exit Space
           </button>
         </div>
       </div>
 
-      {/* controls */}
       <div
         style={{
           ...glass,

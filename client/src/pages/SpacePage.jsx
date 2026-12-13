@@ -99,36 +99,12 @@ export function SpaceRoom({ template }) {
   const MapComponent = MAPS[template];
   if (!MapComponent) return <ErrorView message="Unknown map." navigate={navigate} />;
 
-  const leave = () =>
-    navigate("/avatar-select", {
-      state: { next: spacePath(id, template) },
-    });
-
   return (
     <>
       <MapComponent space={space} />
 
       {/* live chat + video call, shown over every map */}
       <SpaceComms roomId={id} />
-
-            <button
-        type="button"
-        onClick={leave}
-        style={{
-          position: "fixed",
-          bottom: 16,
-          right: 16,
-          zIndex: 50,
-          padding: "8px 14px",
-          borderRadius: 10,
-          border: "1px solid rgba(255,255,255,0.3)",
-          background: "rgba(10,20,40,0.7)",
-          color: "#fff",
-          cursor: "pointer",
-        }}
-      >
-        ← Leave space
-      </button>
     </>
   );
 }

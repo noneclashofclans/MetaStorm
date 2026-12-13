@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { io } from "socket.io-client";
 
-const SOCKET_URL = "http://localhost:7000";
+// CHANGED: same backend as the rest of the app (was hardcoded to localhost:7000)
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API.replace(/\/api\/?$/, "");
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -19,7 +22,7 @@ function makeTag(text, THREE_) {
   g.font = "bold 28px sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(text.slice(0, 20), 128, 33);
+  g.fillText(String(text || "Guest").slice(0, 20), 128, 33);
   const tex = new THREE_.CanvasTexture(c);
   if (THREE_.SRGBColorSpace) tex.colorSpace = THREE_.SRGBColorSpace;
   const mat = new THREE_.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
@@ -33,6 +36,7 @@ export function createAvatarPlayer({
   avatarIndex = 0,
   name = "",
   spawn = { x: 0, y: 0, z: 0 },
+  groundY: groundYOption,
   scale = 1,
   speed = 5,
   jumpSpeed = 9,
@@ -64,7 +68,7 @@ export function createAvatarPlayer({
   tag.position.y = height + tagW / 8 + 0.1 * scale;
   holder.add(tag);
 
-  const groundY = spawn.y;
+  const groundY = groundYOption ?? spawn.y;
   const st = { phase: 0 };
   const keys = new Set();
   let heading = Math.PI;
@@ -279,16 +283,31 @@ function RemoteAvatar({ player, scale = 0.5 }) {
 
 /* ---------- Multiplayer Controller ---------- */
 
-export function AvatarController({ enabled = true, roomId = "default-room", ...options }) {
+// CHANGED: roomId has no default any more. Pass the space id: roomId={space?.id}
+export function AvatarController({ enabled = true, roomId, ...options }) {
   const { scene, camera, gl } = useThree();
   const playerRef = useRef(null);
   const socketRef = useRef(null);
   const optsRef = useRef(options);
   optsRef.current = options;
 
+  // NEW: each person starts at a slightly different spot so avatars don't stack.
+  // Change spawnSpread (world units) if you want a wider or tighter start area.
+  const spawnRef = useRef(null);
+  if (!spawnRef.current) {
+    const base = options.spawn || { x: 0, y: 0, z: 9 };
+    const spread = options.spawnSpread ?? 3;
+    const jitter = () => (Math.random() - 0.5) * spread;
+    spawnRef.current = { x: base.x + jitter(), y: base.y, z: base.z + jitter() };
+  }
+
+  // NEW: last known position, so switching walk mode off and on doesn't teleport you
+  const posRef = useRef(null);
+  const headingRef = useRef(Math.PI);
+
   const [remotePlayers, setRemotePlayers] = useState({});
 
-  // Connect to Socket.IO room whenever inside a space
+  // Connect to the Socket.IO game room whenever inside a space
   useEffect(() => {
     if (!roomId) return;
 
@@ -297,16 +316,20 @@ export function AvatarController({ enabled = true, roomId = "default-room", ...o
 
     const avatarIndex = Number(localStorage.getItem("avatarIndex")) || 0;
     const name = localStorage.getItem("displayName") || "Student";
-    const spawn = optsRef.current.spawn || { x: 0, y: 0, z: 9 };
 
     socket.on("connect", () => {
       socket.emit("join-space", {
         roomId,
         name,
         avatarIndex,
-        pos: spawn,
-        heading: Math.PI,
+        pos: posRef.current || spawnRef.current,
+        heading: headingRef.current,
       });
+    });
+
+    // NEW: shows up in the browser console if the socket can't reach the server
+    socket.on("connect_error", (err) => {
+      console.warn("Game socket can't connect to", SOCKET_URL, "-", err.message);
     });
 
     socket.on("space-players", (allPlayers) => {
@@ -351,16 +374,22 @@ export function AvatarController({ enabled = true, roomId = "default-room", ...o
   // Local player controller (walk mode)
   useEffect(() => {
     if (!enabled) return;
+
+    const start = posRef.current || spawnRef.current;
     const player = createAvatarPlayer({
       scene,
       camera,
       domElement: gl.domElement,
       avatarIndex: Number(localStorage.getItem("avatarIndex")) || 0,
       name: localStorage.getItem("displayName") || "",
+      ...optsRef.current,
+      spawn: start,
+      groundY: spawnRef.current.y,
       onMove: (payload) => {
+        posRef.current = payload.pos;
+        headingRef.current = payload.heading;
         socketRef.current?.emit("player-move", { roomId, ...payload });
       },
-      ...optsRef.current,
     });
     playerRef.current = player;
     return () => {

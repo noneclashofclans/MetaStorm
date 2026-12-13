@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
+import { spacePath } from "../utils/spaceMaps";
 
 const MIN_DIST = 4;
 const MAX_DIST = 110;
@@ -1111,18 +1112,20 @@ function Rig({ apiRef }) {
   return null;
 }
 
+/* ---------- Walk-mode collisions ---------- */
+
 const inRect = (x, z, x1, x2, z1, z2) => x >= x1 && x <= x2 && z >= z1 && z <= z2;
 
 const isBlockedClassroom = (x, z) => {
   const door = Math.abs(x) < 1.3;
-  if (inRect(x, z, -16.2, 16.2, 11.85, 12.15) && !door) return true; 
-  if (inRect(x, z, -16.2, 16.2, -12.15, -11.85)) return true;       
-  if (inRect(x, z, -16.15, -15.85, -12.2, 12.2)) return true;       
-  if (inRect(x, z, 15.85, 16.15, -12.2, 12.2)) return true;         
-  if (x > 23.6 && x < 30.4 && Math.abs(z - 12) > 1.6) return true;   
-  if (inRect(x, z, -34.5, -21.5, -15.5, -4.5)) return true;         
-  if (inRect(x, z, -34, -22, 10.5, 21.5)) return true;               
-  if (inRect(x, z, -9, 9, -30.5, -21.5)) return true;               
+  if (inRect(x, z, -16.2, 16.2, 11.85, 12.15) && !door) return true; // front wall
+  if (inRect(x, z, -16.2, 16.2, -12.15, -11.85)) return true;        // back wall
+  if (inRect(x, z, -16.15, -15.85, -12.2, 12.2)) return true;        // left wall
+  if (inRect(x, z, 15.85, 16.15, -12.2, 12.2)) return true;          // right wall
+  if (x > 23.6 && x < 30.4 && Math.abs(z - 12) > 1.6) return true;   // river (footbridge is the crossing)
+  if (inRect(x, z, -34.5, -21.5, -15.5, -4.5)) return true;          // science lab
+  if (inRect(x, z, -34, -22, 10.5, 21.5)) return true;               // library
+  if (inRect(x, z, -9, 9, -30.5, -21.5)) return true;                // admin block
   return false;
 };
 
@@ -1157,6 +1160,14 @@ export default function Classroom({ space }) {
   const [activeView, setActiveView] = useState("overview");
   const [isNight, setIsNight] = useState(false);
   const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
+
+  // leaving opens avatar select, then re-enters this same space
+  const exitSpace = () =>
+    space?.id
+      ? navigate("/avatar-select", {
+          state: { next: spacePath(space.id, space.template || "classroom") },
+        })
+      : navigate("/dashboard");
 
   const handleGo = (view) => {
     setWalk(false);
@@ -1233,7 +1244,7 @@ export default function Classroom({ space }) {
 
         <AvatarController
           enabled={walk}
-          roomId={space?._id || space?.code || "classroom-default"}
+          roomId={space?.id || space?.code}
           spawn={{ x: 0, y: 0, z: 9 }}
           scale={0.5}
           speed={10}
@@ -1309,7 +1320,7 @@ export default function Classroom({ space }) {
               background: "rgba(255,122,107,.24)",
               color: "#ffd9d4",
             }}
-            onClick={() => navigate("/dashboard")}
+            onClick={exitSpace}
           >
             Exit Space
           </button>

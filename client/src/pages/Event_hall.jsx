@@ -4,11 +4,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
+import { spacePath } from "../utils/spaceMaps";
 
 const MIN_DIST = 5;
 const MAX_DIST = 170;
 
-// 0 = day, 1 = night. Animated by <DayNight />, read by every glowing thing.
 const SkyCtx = createContext({ current: 0 });
 
 const VIEWS = {
@@ -43,7 +43,6 @@ const LABELS = [
 
 const BLOSSOM_PALETTE = ["#ff7a6b", "#ffa24a", "#5ce1e6", "#e8f4ff", "#ff9ec7"];
 
-
 function mulberry32(seed) {
   return function () {
     seed |= 0;
@@ -54,12 +53,8 @@ function mulberry32(seed) {
   };
 }
 
-
-// Guests walk these routes (floor level, clear of seats and tables), there and back.
 const ROUTE_A = new THREE.CatmullRomCurve3([[0, 14.5], [0, 10], [-3, 6.8], [-9, 6]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
 const ROUTE_B = new THREE.CatmullRomCurve3([[0, 14.5], [0, 10], [4, 7], [10, 6.5]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
-
-/* ---------- Small Building Blocks ---------- */
 
 function Box({ p, s, c, e, ei = 0.8, rotation = [0, 0, 0], ...rest }) {
   return (
@@ -88,8 +83,6 @@ function Wall({ p, s, opacity = 0.26 }) {
   );
 }
 
-
-// Everything outside the glass is generated once, deterministically.
 const inOffice = (x, z) => Math.abs(x) < 30 && z > -24 && z < 24;
 const inRoadZone = (x, z) => (Math.abs(x) < 9 && z > 14) || (x > 2 && x < 36 && z > 14 && z < 40) || z > 33;
 const freeSpot = (x, z) => !inOffice(x, z) && !inRoadZone(x, z);
@@ -101,7 +94,7 @@ const FOREST = (() => {
   const trees = [], bushes = [], rocks = [];
   let tries = 0;
   while (trees.length < 650 && tries++ < 20000) {
-    const near = rand() < 0.55; // denser belt hugging the compound
+    const near = rand() < 0.55;
     const x = (rand() - 0.5) * (near ? 120 : 230);
     const z = near ? -52 + rand() * 80 : -115 + rand() * 144;
     if (!freeSpot(x, z) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.2)) continue;
@@ -122,7 +115,6 @@ const FOREST = (() => {
   return { trees, bushes, rocks };
 })();
 
-// Street lamps: [x, z] on the sidewalks, the access road and the car park.
 const LAMPS = (() => {
   const l = [];
   for (let x = -132; x <= 132; x += 22) {
@@ -134,7 +126,6 @@ const LAMPS = (() => {
   return l;
 })();
 
-// Downtown south of the main road, plus a distant skyline behind the forest.
 const CITY = (() => {
   const rand = mulberry32(31);
   const list = [];
@@ -144,7 +135,7 @@ const CITY = (() => {
       const w = 12 + rand() * 12;
       const cx = x + w / 2;
       x += w + 4 + rand() * 5;
-      if (Math.abs(cx) < 9 + w / 2) continue; // keep the avenue clear
+      if (Math.abs(cx) < 9 + w / 2) continue;
       list.push({ x: cx, z: z + (rand() - 0.5) * 4, w, d: d * (0.75 + rand() * 0.4), h: minH + rand() * spanH, v: Math.floor(rand() * 4) });
     }
   });
@@ -156,7 +147,6 @@ const CITY = (() => {
   return list;
 })();
 
-// Cars parked in the visitor lot (two rows of bays).
 const PARKED = (() => {
   const rand = mulberry32(99);
   const out = [];
@@ -167,8 +157,6 @@ const PARKED = (() => {
   return out;
 })();
 
-
-// Glows dimly by day and brightly after dark (pendants, lamps, signs, screens).
 function GlowMat({ color, base = 1, day = 0.25, ...rest }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -178,7 +166,6 @@ function GlowMat({ color, base = 1, day = 0.25, ...rest }) {
   return <meshStandardMaterial ref={ref} color={color} emissive={color} emissiveIntensity={0} {...rest} />;
 }
 
-// Point light that only switches on at night.
 function NightLight({ p, color = "#ffb866", power = 12, distance = 12, dayPower = 0 }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -188,8 +175,6 @@ function NightLight({ p, color = "#ffb866", power = 12, distance = 12, dayPower 
   return <pointLight ref={ref} position={p} color={color} intensity={0} distance={distance} decay={2} />;
 }
 
-
-// Rising steam over the espresso machine.
 function Steam({ p }) {
   const refs = useRef([]);
   useFrame(({ clock }) => {
@@ -214,8 +199,6 @@ function Steam({ p }) {
   );
 }
 
-
-// Overhead spot that brightens after dark.
 function Spot({ from, to, color = "#ffe0b0", day = 40, night = 150 }) {
   const mix = useContext(SkyCtx);
   const light = useRef(null);
@@ -235,7 +218,6 @@ function Spot({ from, to, color = "#ffe0b0", day = 40, night = 150 }) {
   );
 }
 
-
 function Chair({ p, ry = 0, seat = "#4b7bd1", back = "#7aa2ff" }) {
   return (
     <group position={p} rotation={[0, ry, 0]}>
@@ -245,8 +227,6 @@ function Chair({ p, ry = 0, seat = "#4b7bd1", back = "#7aa2ff" }) {
     </group>
   );
 }
-
-/* ---------- Floral & Venue Decorations ---------- */
 
 function FlowerBouquet({ p = [0, 0.84, 0], scale = 1 }) {
   const blossoms = [
@@ -316,7 +296,6 @@ function AisleFlowerStand({ p }) {
   );
 }
 
-// Bulbs are instanced; they glow warmly and brighter after dark.
 function FairyLights({ strands }) {
   const bulbs = useMemo(() => {
     const out = [];
@@ -395,9 +374,6 @@ function Plant({ p }) {
   );
 }
 
-/* ---------- Avatars ---------- */
-
-// Standing avatar, faces +z at ry = 0. `walk` swings legs and arms; roles add stage/bar/staff motion.
 function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", role = "guest", holding = null, phase = 0, walk = false, lanyard = false }) {
   const bodyRef = useRef(null);
   const rArm = useRef(null), lArm = useRef(null), rLeg = useRef(null), lLeg = useRef(null);
@@ -471,7 +447,6 @@ function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c2
   );
 }
 
-// Seated audience member. Faces -z, origin = seat centre on the floor.
 function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", phase = 0 }) {
   const upper = useRef(null);
   useFrame(({ clock }) => {
@@ -502,7 +477,6 @@ function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f
   );
 }
 
-// A guest strolling along a route, there and back.
 function Walker({ route, speed = 0.03, offset = 0, ...avatar }) {
   const ref = useRef(null);
   useFrame(({ clock }) => {
@@ -523,8 +497,6 @@ function Walker({ route, speed = 0.03, offset = 0, ...avatar }) {
   );
 }
 
-/* ---------- Live details ---------- */
-
 const SEATS = [];
 for (let r = 0; r < 10; r++) {
   for (const side of [-1, 1]) {
@@ -541,7 +513,6 @@ const AUDIENCE = (() => {
   return SEATS.filter(() => rand() < 0.3).map(([x, , z]) => ({ x, z, shirt: pick(shirts), hair: pick(hairs), skin: pick(skins), phase: rand() * 6 }));
 })();
 
-// 140 chairs in three draw calls.
 function Seats() {
   const items = useMemo(
     () => SEATS.map(([x, , z, r]) => ({ x, z, seat: new THREE.Color(r % 2 ? "#4b7bd1" : "#2f9fb0"), back: new THREE.Color(r % 2 ? "#7aa2ff" : "#5ce1e6") })),
@@ -569,7 +540,6 @@ function Seats() {
   );
 }
 
-// Main LED wall: the picture drifts through colours and spills light into the hall.
 function LEDScreen({ p }) {
   const ref = useRef(null);
   const light = useRef(null);
@@ -648,8 +618,6 @@ function CateringSection() {
   );
 }
 
-/* ---------- Men's & Women's Washroom Facility ---------- */
-
 function WashroomSuite({ p, labelColor, side = "mens" }) {
   return (
     <group position={p}>
@@ -713,9 +681,6 @@ function Label({ t, p }) {
     </Html>
   );
 }
-
-
-/* ---------- Outside: ground, forest, roads, traffic, city ---------- */
 
 const ASPHALT = "#2b3039", CURB = "#8b97a3", LINE = "#f2e6b8", WHITE = "#e8f4ff";
 
@@ -805,7 +770,6 @@ function Forest() {
   );
 }
 
-// Main road (east-west, z = 40), avenue into the city (x = 0), and the access road to the entrance.
 function Roads() {
   const marks = useMemo(() => {
     const m = [];
@@ -816,7 +780,7 @@ function Roads() {
     [[-140, -5.2], [5.2, 140]].forEach(([a, b]) => [35.5, 44.5].forEach((z) => add((a + b) / 2, z, b - a, 0.15, WHITE)));
     [-4.5, 4.5].forEach((x) => add(x, 97.6, 0.15, 104.8, WHITE));
     [-2.9, 2.9].forEach((x) => add(x, 23.5, 0.15, 23, WHITE));
-    [-8, 8].forEach((x) => { for (let z = 36; z <= 44; z += 1.2) add(x, z, 3, 0.55, WHITE); }); // zebra crossings
+    [-8, 8].forEach((x) => { for (let z = 36; z <= 44; z += 1.2) add(x, z, 3, 0.55, WHITE); });
     for (let x = -4; x <= 4; x += 1.2) add(x, 50, 0.55, 3, WHITE);
     return m;
   }, []);
@@ -826,12 +790,10 @@ function Roads() {
       <Strip p={[0, 40]} s={[290, 10]} />
       <Strip p={[0, 97.5]} s={[10, 115]} />
       <Strip p={[0, 23.5]} s={[6.4, 23]} />
-      {/* sidewalks */}
       {[-72.5, 72.5].map((x) => [33.75, 46.25].map((z) => <Strip key={`${x}${z}`} p={[x, z]} s={[135, 2.5]} c={CURB} y={0.045} h={0.09} />))}
       {[-6.25, 6.25].map((x) => <Strip key={x} p={[x, 101.25]} s={[2.5, 107.5]} c={CURB} y={0.045} h={0.09} />)}
       <Strip p={[-4, 23.5]} s={[1.6, 23]} c={CURB} y={0.045} h={0.09} />
       <Strip p={[4, 14.5]} s={[1.6, 5]} c={CURB} y={0.045} h={0.09} />
-      {/* markings: one draw call */}
       <Instances limit={marks.length}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.8} />
@@ -865,7 +827,6 @@ function CarModel({ c = "#ff7a6b" }) {
   );
 }
 
-// Left-hand traffic. +x travels on z = 37.5, -x on 42.5; +z on x = +2.5, -z on x = -2.5.
 function MovingCar({ axis, dir, lane, from, to, speed = 7, offset = 0, c }) {
   const ref = useRef(null);
   useFrame(({ clock }) => {
@@ -927,7 +888,6 @@ function Parking() {
   );
 }
 
-// Soft additive pool of light under each lamp, fades in at night.
 function PoolMat() {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -959,9 +919,6 @@ function Streetlamps() {
   );
 }
 
-/* ---------- Big buildings ---------- */
-
-// 4x6 grid of windows. One canvas is the facade, the other is the lit-window mask used at night.
 function makeFacade(seed, wall, glass) {
   const rand = mulberry32(seed);
   const W = 128, H = 192, cols = 4, rows = 6, cw = W / cols, ch = H / rows;
@@ -1042,7 +999,6 @@ function City() {
     };
     return { cache, get, roof: new THREE.MeshStandardMaterial({ color: "#3a4656", roughness: 0.9 }) };
   }, []);
-  // windows light up as night falls
   useFrame(() => {
     const e = 0.03 + mix.current * 1.15;
     kit.cache.forEach((m) => (m.emissiveIntensity = e));
@@ -1059,7 +1015,6 @@ function Outside() {
     <group>
       <Ground />
       <Forest />
-      {/* roads, car park, traffic and downtown sit 4 units further out to clear the bigger hall */}
       <group position={[0, 0, 4]}>
         <Roads />
         <Parking />
@@ -1070,9 +1025,6 @@ function Outside() {
     </group>
   );
 }
-
-
-/* ---------- Sky: day/night controller, sun, moon, stars, clouds ---------- */
 
 function DayNight({ night, mix }) {
   const scene = useThree((s) => s.scene);
@@ -1191,9 +1143,6 @@ function Clouds() {
   );
 }
 
-
-/* ---------- The Expanded 44x32 Hall ---------- */
-
 const FAIRY = [
   { start: [-15, 7.7, -10.5], end: [-5, 7.7, -3.5] }, { start: [-5, 7.7, -3.5], end: [5, 7.7, -10.5] }, { start: [5, 7.7, -10.5], end: [15, 7.7, -3.5] },
   { start: [-15, 7.7, 3.5], end: [-5, 7.7, 10.5] }, { start: [-5, 7.7, 10.5], end: [5, 7.7, 3.5] }, { start: [5, 7.7, 3.5], end: [15, 7.7, 10.5] },
@@ -1202,7 +1151,6 @@ const FAIRY = [
 function Hall({ showLabels }) {
   return (
     <group>
-      {/* Main Floor (44 x 32) + Center Aisle + Entrance Mat */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[44, 32]} />
         <meshStandardMaterial color="#12283f" roughness={0.85} />
@@ -1210,7 +1158,6 @@ function Hall({ showLabels }) {
       <Box p={[0, 0.01, 2.5]} s={[2.6, 0.02, 23]} c="#1d4f7a" />
       <Box p={[0, 0.02, 14.8]} s={[4.6, 0.04, 1.8]} c="#ff7a6b" />
 
-      {/* Translucent Perimeter Walls */}
       <Wall p={[0, 4.2, -16]} s={[44, 8.4, 0.3]} />
       <Wall p={[-22, 4.2, 0]} s={[0.3, 8.4, 32]} />
       <Wall p={[22, 4.2, 0]} s={[0.3, 8.4, 32]} />
@@ -1220,7 +1167,6 @@ function Hall({ showLabels }) {
       <Box p={[-2.5, 2.25, 16]} s={[0.3, 4.5, 0.4]} c="#ffa24a" e="#ffa24a" ei={0.35} />
       <Box p={[2.5, 2.25, 16]} s={[0.3, 4.5, 0.4]} c="#ffa24a" e="#ffa24a" ei={0.35} />
 
-      {/* Grand Stage */}
       <Box p={[0, 0.45, -13.0]} s={[16, 0.9, 5.5]} c="#0a2236" />
       <Box p={[0, 0.93, -10.25]} s={[16, 0.06, 0.12]} c="#ffa24a" e="#ffa24a" />
       <Box p={[0, 0.22, -9.75]} s={[4.5, 0.44, 1.0]} c="#0f2d48" />
@@ -1228,15 +1174,12 @@ function Hall({ showLabels }) {
       <FlowerPlanter p={[5.2, 0, -9.9]} width={5.2} />
       <NightLight p={[0, 6.4, -8]} power={34} distance={20} />
 
-      {/* Main LED Screen */}
       <LEDScreen p={[0, 4.2, -15.6]} />
       <Box p={[0, 4.2, -15.52]} s={[12.9, 5.8, 0.1]} c="#14304b" />
 
-      {/* Podium & Mic */}
       <Box p={[-4.2, 1.5, -12.3]} s={[1.1, 1.2, 0.85]} c="#ffa24a" />
       <Cyl p={[-4.2, 2.4, -12.3]} r={0.03} h={0.8} c="#cccccc" />
 
-      {/* Panel Table & Chairs */}
       <Box p={[0, 1.45, -12.0]} s={[5.4, 0.1, 1.1]} c="#e8f4ff" />
       <Box p={[-2.4, 1.15, -12.0]} s={[0.1, 0.5, 0.9]} c="#1a2b3d" />
       <Box p={[2.4, 1.15, -12.0]} s={[0.1, 0.5, 0.9]} c="#1a2b3d" />
@@ -1254,20 +1197,17 @@ function Hall({ showLabels }) {
 
       <Avatar p={[-4.2, 0.9, -12.85]} ry={0} shirt="#7aa2ff" role="speaker" phase={0.2} />
 
-      {/* Audience: instanced chairs plus seated guests */}
       <Seats />
       {AUDIENCE.map((a, i) => (
         <SeatedPerson key={i} p={[a.x, -0.07, a.z + 0.12]} shirt={a.shirt} hair={a.hair} skin={a.skin} phase={a.phase} />
       ))}
 
-      {/* Networking Round Tables */}
       {[-13.5, 13.5].map((x) => [-8.5, -4.0, 0.5].map((z) => <RoundTable key={`${x}${z}`} p={[x, 0, z]} />))}
 
       <Avatar p={[-11.8, 0, -4.0]} ry={-Math.PI / 2} shirt="#ffa24a" holding="drink" phase={0.5} />
       <Avatar p={[11.8, 0, -4.2]} ry={Math.PI / 2} shirt="#5ce1e6" holding="drink" phase={1.9} />
       <Avatar p={[12.2, 0, -3.2]} ry={Math.PI * 0.75} shirt="#ff7a6b" phase={2.4} />
 
-      {/* Bar Lounge */}
       <Box p={[-11.5, 0.55, 13.8]} s={[6.2, 1.1, 1.1]} c="#0a2236" />
       <Box p={[-11.5, 1.13, 13.8]} s={[6.4, 0.06, 1.3]} c="#ffa24a" e="#ffa24a" ei={0.4} />
       <Box p={[-11.5, 1.65, 15.6]} s={[6.2, 3.3, 0.3]} c="#14304b" e="#2b6cff" ei={0.18} />
@@ -1289,7 +1229,6 @@ function Hall({ showLabels }) {
       <CateringSection />
       <WashroomSection />
 
-      {/* Registration Desks */}
       <Box p={[5.6, 0.55, 14.0]} s={[2.6, 1.1, 0.95]} c="#ffa24a" />
       <Box p={[8.8, 0.55, 14.0]} s={[2.6, 1.1, 0.95]} c="#ffa24a" />
       <Box p={[3.8, 1.15, 14.6]} s={[0.85, 2.3, 0.05]} c="#5ce1e6" e="#5ce1e6" ei={0.25} />
@@ -1298,22 +1237,18 @@ function Hall({ showLabels }) {
       <Avatar p={[5.6, 0, 12.9]} ry={0} shirt="#ffa24a" phase={2.5} />
       <NightLight p={[7, 3.8, 13]} power={20} distance={11} />
 
-      {/* Guests strolling in from the entrance */}
       <Walker route={ROUTE_A} speed={0.03} offset={0} shirt="#ff9ec7" hair="#2c1e16" holding="drink" lanyard />
       <Walker route={ROUTE_A} speed={0.024} offset={1.2} shirt="#7aa2ff" hair="#7a3b1d" skin="#c68863" phase={2} lanyard />
       <Walker route={ROUTE_B} speed={0.028} offset={0.5} shirt="#e8f4ff" hair="#141b24" skin="#8d5a3b" lanyard />
 
-      {/* Perimeter Plants */}
       {[[-20.8, -14.8], [20.8, -14.8], [-20.8, 14.8], [12.8, 14.8], [-10.5, -10.5], [10.5, -10.5], [-19.5, -10.5], [19.5, -10.5]].map(([x, z]) => (
         <Plant key={`${x}${z}`} p={[x, 0, z]} />
       ))}
 
-      {/* Entrance & Aisle Floral Pedestals */}
       {[[-3.2, 14.6], [3.2, 14.6], [-2.0, 8.5], [2.0, 8.5], [-2.0, -8.5], [2.0, -8.5]].map(([x, z]) => (
         <AisleFlowerStand key={`ped-${x}-${z}`} p={[x, 0, z]} />
       ))}
 
-      {/* Decorative Wall Sconces */}
       {[-12, -4, 4, 12].map((z) => (
         <React.Fragment key={`sconce-${z}`}>
           <WallSconce p={[-21.8, 3.6, z]} ry={Math.PI / 2} />
@@ -1321,7 +1256,6 @@ function Hall({ showLabels }) {
         </React.Fragment>
       ))}
 
-      {/* Ceiling Truss, Fairy Lights, Stage Lights & Banners */}
       {[-10.5, -3.5, 3.5, 10.5].map((z) => <Box key={z} p={[0, 7.8, z]} s={[41, 0.22, 0.22]} c="#2b3b4e" />)}
       {[-15, -5, 5, 15].map((x) => <Box key={x} p={[x, 7.8, 0]} s={[0.22, 0.22, 29]} c="#2b3b4e" />)}
       <FairyLights strands={FAIRY} />
@@ -1338,9 +1272,6 @@ function Hall({ showLabels }) {
     </group>
   );
 }
-
-
-/* ---------- Camera rig ---------- */
 
 function Rig({ apiRef }) {
   const camera = useThree((s) => s.camera);
@@ -1400,18 +1331,15 @@ const inRect = (x, z, x1, x2, z1, z2) => x >= x1 && x <= x2 && z >= z1 && z <= z
 
 const isBlockedEventHall = (x, z) => {
   const door = Math.abs(x) < 2.2;
-  if (inRect(x, z, -22.2, 22.2, 15.85, 16.15) && !door) return true; // south glass wall (entrance gap)
-  if (inRect(x, z, -22.2, 22.2, -16.15, -15.85)) return true;      // north glass wall
-  if (inRect(x, z, -22.15, -21.85, -16.2, 16.2)) return true;      // west glass wall
-  if (inRect(x, z, 21.85, 22.15, -16.2, 16.2)) return true;        // east glass wall
-  if (inRect(x, z, -8.2, 8.2, -15.9, -10.1)) return true;          // main stage
-  if (inRect(x, z, -21.5, -14.0, -1.5, 10.5)) return true;         // catering buffet zone
-  if (inRect(x, z, 14.0, 21.9, 1.0, 15.5)) return true;            // washroom suites
+  if (inRect(x, z, -22.2, 22.2, 15.85, 16.15) && !door) return true;
+  if (inRect(x, z, -22.2, 22.2, -16.15, -15.85)) return true;
+  if (inRect(x, z, -22.15, -21.85, -16.2, 16.2)) return true;
+  if (inRect(x, z, 21.85, 22.15, -16.2, 16.2)) return true;
+  if (inRect(x, z, -8.2, 8.2, -15.9, -10.1)) return true;
+  if (inRect(x, z, -21.5, -14.0, -1.5, 10.5)) return true;
+  if (inRect(x, z, 14.0, 21.9, 1.0, 15.5)) return true;
   return false;
 };
-
-
-/* ---------- Page ---------- */
 
 const glass = {
   background: "linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,.05))",
@@ -1450,11 +1378,18 @@ const VIEW_BUTTONS = [
 export default function EventHall({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
-  const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
+  const mix = useRef(0);
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
-  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
+  const [walk, setWalk] = useState(Boolean(space));
+
+  const exitSpace = () =>
+    space?.id
+      ? navigate("/avatar-select", {
+          state: { next: spacePath(space.id, space.template || "eventhall") },
+        })
+      : navigate("/dashboard");
 
   const handleGo = (view) => {
     setWalk(false);
@@ -1504,7 +1439,7 @@ export default function EventHall({ space }) {
 
         <AvatarController
           enabled={walk}
-          roomId={space?._id || space?.code || "eventhall-default"}
+          roomId={space?.id || space?.code}
           spawn={{ x: 0, y: 0, z: 12 }}
           scale={0.5}
           speed={10}
@@ -1522,7 +1457,6 @@ export default function EventHall({ space }) {
         </div>
       </div>
 
-      {/* Top Right Controls */}
       <div
         style={{
           position: "absolute",
@@ -1539,14 +1473,13 @@ export default function EventHall({ space }) {
         </div>
 
         <div style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
-    
           <button
             style={{
               ...btn(false),
               background: "rgba(255,122,107,.24)",
               color: "#ffd9d4",
             }}
-            onClick={() => navigate("/dashboard")}
+            onClick={exitSpace}
           >
             Exit Space
           </button>

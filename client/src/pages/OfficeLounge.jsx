@@ -4,11 +4,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
+import { spacePath } from "../utils/spaceMaps";
 
 const MIN_DIST = 4;
 const MAX_DIST = 170;
 
-// 0 = day, 1 = night. Animated by <DayNight />, read by every glowing thing.
 const SkyCtx = createContext({ current: 0 });
 
 const VIEWS = {
@@ -53,12 +53,10 @@ function mulberry32(seed) {
   };
 }
 
-// Walkers go back and forth along this route (floor level, clear of furniture).
 const ROUTE = new THREE.CatmullRomCurve3(
   [[0, 10.4], [0.3, 6.6], [0.6, 1.2], [-4, 0], [-9.4, 1.2]].map(([x, z]) => new THREE.Vector3(x, 0, z))
 );
 
-// Everything outside the glass is generated once, deterministically.
 const inOffice = (x, z) => Math.abs(x) < 25 && z > -19 && z < 19;
 const inRoadZone = (x, z) => (Math.abs(x) < 9 && z > 10) || (x > 2 && x < 36 && z > 10 && z < 36) || z > 29;
 const freeSpot = (x, z) => !inOffice(x, z) && !inRoadZone(x, z);
@@ -70,7 +68,7 @@ const FOREST = (() => {
   const trees = [], bushes = [], rocks = [];
   let tries = 0;
   while (trees.length < 650 && tries++ < 20000) {
-    const near = rand() < 0.55; // denser belt hugging the compound
+    const near = rand() < 0.55;
     const x = (rand() - 0.5) * (near ? 120 : 230);
     const z = near ? -52 + rand() * 80 : -115 + rand() * 144;
     if (!freeSpot(x, z) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.2)) continue;
@@ -91,7 +89,6 @@ const FOREST = (() => {
   return { trees, bushes, rocks };
 })();
 
-// Street lamps: [x, z] on the sidewalks, the access road and the car park.
 const LAMPS = (() => {
   const l = [];
   for (let x = -132; x <= 132; x += 22) {
@@ -103,7 +100,6 @@ const LAMPS = (() => {
   return l;
 })();
 
-// Downtown south of the main road, plus a distant skyline behind the forest.
 const CITY = (() => {
   const rand = mulberry32(31);
   const list = [];
@@ -113,7 +109,7 @@ const CITY = (() => {
       const w = 12 + rand() * 12;
       const cx = x + w / 2;
       x += w + 4 + rand() * 5;
-      if (Math.abs(cx) < 9 + w / 2) continue; // keep the avenue clear
+      if (Math.abs(cx) < 9 + w / 2) continue;
       list.push({ x: cx, z: z + (rand() - 0.5) * 4, w, d: d * (0.75 + rand() * 0.4), h: minH + rand() * spanH, v: Math.floor(rand() * 4) });
     }
   });
@@ -125,7 +121,6 @@ const CITY = (() => {
   return list;
 })();
 
-// Cars parked in the visitor lot (two rows of bays).
 const PARKED = (() => {
   const rand = mulberry32(99);
   const out = [];
@@ -135,8 +130,6 @@ const PARKED = (() => {
     });
   return out;
 })();
-
-/* ---------- Small Building Blocks ---------- */
 
 function Box({ p, s, c, e, ei = 0.8, rotation = [0, 0, 0], ...rest }) {
   return (
@@ -165,7 +158,6 @@ function Wall({ p, s, opacity = 0.26 }) {
   );
 }
 
-// Glows dimly by day and brightly after dark (pendants, lamps, signs, screens).
 function GlowMat({ color, base = 1, day = 0.25, ...rest }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -175,7 +167,6 @@ function GlowMat({ color, base = 1, day = 0.25, ...rest }) {
   return <meshStandardMaterial ref={ref} color={color} emissive={color} emissiveIntensity={0} {...rest} />;
 }
 
-// Point light that only switches on at night.
 function NightLight({ p, color = "#ffb866", power = 12, distance = 12, dayPower = 0 }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -185,7 +176,6 @@ function NightLight({ p, color = "#ffb866", power = 12, distance = 12, dayPower 
   return <pointLight ref={ref} position={p} color={color} intensity={0} distance={distance} decay={2} />;
 }
 
-// Window glass: bright sky-blue by day, dim moonlit navy at night.
 function WindowPane({ p, s }) {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -221,9 +211,6 @@ function Plant({ p }) {
   );
 }
 
-/* ---------- Avatars ---------- */
-
-// Standing avatar, faces +z at ry = 0. `walk` swings legs and arms; `role` adds player/barista motion.
 function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", role = "guest", holding = null, phase = 0, walk = false, lanyard = false }) {
   const bodyRef = useRef(null);
   const rArm = useRef(null), lArm = useRef(null), rLeg = useRef(null), lLeg = useRef(null);
@@ -301,7 +288,6 @@ function Avatar({ p, ry = 0, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c2
   );
 }
 
-// Seated person for sofas and booths. Faces -z, origin = seat centre on the floor.
 function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f", hair = "#1b2432", holding = null, phase = 0 }) {
   const upperRef = useRef(null);
   useFrame(({ clock }) => {
@@ -344,7 +330,6 @@ function SeatedPerson({ p, shirt = "#5ce1e6", pants = "#1a2b3d", skin = "#f4c29f
   );
 }
 
-// A colleague strolling along ROUTE, there and back.
 function Walker({ speed = 0.035, offset = 0, ...avatar }) {
   const ref = useRef(null);
   useFrame(({ clock }) => {
@@ -364,8 +349,6 @@ function Walker({ speed = 0.035, offset = 0, ...avatar }) {
     </group>
   );
 }
-
-/* ---------- Lounge furniture ---------- */
 
 function Sofa({ p, ry = 0, w = 4.2, c = "#1d4f7a", cushion = "#2b6cb0", people = [] }) {
   return (
@@ -450,7 +433,6 @@ function FloorLamp({ p, light = false }) {
   );
 }
 
-// Books are instanced: one draw call for the whole shelf.
 function Bookshelf({ p }) {
   const books = useMemo(() => {
     const list = [];
@@ -544,9 +526,6 @@ function BoltLogo({ p, ry = 0, scale = 0.14 }) {
   );
 }
 
-/* ---------- Live details ---------- */
-
-// Smart TV whose picture slowly cycles through colours, and spills light on the sofa at night.
 function TVScreen({ p }) {
   const ref = useRef(null);
   const light = useRef(null);
@@ -575,7 +554,6 @@ function TVScreen({ p }) {
   );
 }
 
-// Rising steam over the espresso machine.
 function Steam({ p }) {
   const refs = useRef([]);
   useFrame(({ clock }) => {
@@ -600,7 +578,6 @@ function Steam({ p }) {
   );
 }
 
-// Overhead spot that brightens after dark.
 function Spot({ from, to, color = "#ffe0b0", day = 40, night = 150 }) {
   const mix = useContext(SkyCtx);
   const light = useRef(null);
@@ -644,8 +621,6 @@ function Label({ t, p }) {
     </Html>
   );
 }
-
-/* ---------- Outside: ground, forest, roads, traffic, city ---------- */
 
 const ASPHALT = "#2b3039", CURB = "#8b97a3", LINE = "#f2e6b8", WHITE = "#e8f4ff";
 
@@ -735,7 +710,6 @@ function Forest() {
   );
 }
 
-// Main road (east-west, z = 40), avenue into the city (x = 0), and the access road to the entrance.
 function Roads() {
   const marks = useMemo(() => {
     const m = [];
@@ -746,7 +720,7 @@ function Roads() {
     [[-140, -5.2], [5.2, 140]].forEach(([a, b]) => [35.5, 44.5].forEach((z) => add((a + b) / 2, z, b - a, 0.15, WHITE)));
     [-4.5, 4.5].forEach((x) => add(x, 97.6, 0.15, 104.8, WHITE));
     [-2.9, 2.9].forEach((x) => add(x, 23.5, 0.15, 23, WHITE));
-    [-8, 8].forEach((x) => { for (let z = 36; z <= 44; z += 1.2) add(x, z, 3, 0.55, WHITE); }); // zebra crossings
+    [-8, 8].forEach((x) => { for (let z = 36; z <= 44; z += 1.2) add(x, z, 3, 0.55, WHITE); });
     for (let x = -4; x <= 4; x += 1.2) add(x, 50, 0.55, 3, WHITE);
     return m;
   }, []);
@@ -756,12 +730,10 @@ function Roads() {
       <Strip p={[0, 40]} s={[290, 10]} />
       <Strip p={[0, 97.5]} s={[10, 115]} />
       <Strip p={[0, 23.5]} s={[6.4, 23]} />
-      {/* sidewalks */}
       {[-72.5, 72.5].map((x) => [33.75, 46.25].map((z) => <Strip key={`${x}${z}`} p={[x, z]} s={[135, 2.5]} c={CURB} y={0.045} h={0.09} />))}
       {[-6.25, 6.25].map((x) => <Strip key={x} p={[x, 101.25]} s={[2.5, 107.5]} c={CURB} y={0.045} h={0.09} />)}
       <Strip p={[-4, 23.5]} s={[1.6, 23]} c={CURB} y={0.045} h={0.09} />
       <Strip p={[4, 14.5]} s={[1.6, 5]} c={CURB} y={0.045} h={0.09} />
-      {/* markings: one draw call */}
       <Instances limit={marks.length}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.8} />
@@ -795,7 +767,6 @@ function CarModel({ c = "#ff7a6b" }) {
   );
 }
 
-// Left-hand traffic. +x travels on z = 37.5, -x on 42.5; +z on x = +2.5, -z on x = -2.5.
 function MovingCar({ axis, dir, lane, from, to, speed = 7, offset = 0, c }) {
   const ref = useRef(null);
   useFrame(({ clock }) => {
@@ -857,7 +828,6 @@ function Parking() {
   );
 }
 
-// Soft additive pool of light under each lamp, fades in at night.
 function PoolMat() {
   const ref = useRef(null);
   const mix = useContext(SkyCtx);
@@ -889,9 +859,6 @@ function Streetlamps() {
   );
 }
 
-/* ---------- Big buildings ---------- */
-
-// 4x6 grid of windows. One canvas is the facade, the other is the lit-window mask used at night.
 function makeFacade(seed, wall, glass) {
   const rand = mulberry32(seed);
   const W = 128, H = 192, cols = 4, rows = 6, cw = W / cols, ch = H / rows;
@@ -972,7 +939,6 @@ function City() {
     };
     return { cache, get, roof: new THREE.MeshStandardMaterial({ color: "#3a4656", roughness: 0.9 }) };
   }, []);
-  // windows light up as night falls
   useFrame(() => {
     const e = 0.03 + mix.current * 1.15;
     kit.cache.forEach((m) => (m.emissiveIntensity = e));
@@ -997,8 +963,6 @@ function Outside() {
     </group>
   );
 }
-
-/* ---------- Sky: day/night controller, sun, moon, stars, clouds ---------- */
 
 function DayNight({ night, mix }) {
   const scene = useThree((s) => s.scene);
@@ -1117,20 +1081,17 @@ function Clouds() {
   );
 }
 
-/* ---------- The Office Lounge ---------- */
-
-// turn an avatar at `from` so it looks at `to` (avatars face +z at ry = 0)
 const faceTo = ([fx, , fz], [tx, , tz]) => Math.atan2(tx - fx, tz - fz);
 
 const isBlockedLounge = (x, z) => {
-  if (x > -12 && x < -2 && z > -11.8 && z < -4.8) return true;   // TV lounge & sofas
-  if (x < -11.2 && z > 1 && z < 11.4) return true;                // pantry, kitchen island & fridge
-  if (Math.hypot(x + 2.5, z - 5.5) < 1.3) return true;            // high-top 1
-  if (Math.hypot(x - 3.4, z - 3.4) < 1.3) return true;            // high-top 2
-  if (x > 0.2 && x < 7.8 && z < -9.3) return true;                // phone booths
-  if (x > 9.3 && x < 16.5 && z < -4.8) return true;               // ping-pong table & beanbags
-  if (x > 12.2 && z > -0.2 && z < 5.6) return true;               // library nook
-  if (x > 4.6 && x < 9.4 && z > 7.7 && z < 10.2) return true;     // reception desk
+  if (x > -12 && x < -2 && z > -11.8 && z < -4.8) return true;
+  if (x < -11.2 && z > 1 && z < 11.4) return true;
+  if (Math.hypot(x + 2.5, z - 5.5) < 1.3) return true;
+  if (Math.hypot(x - 3.4, z - 3.4) < 1.3) return true;
+  if (x > 0.2 && x < 7.8 && z < -9.3) return true;
+  if (x > 9.3 && x < 16.5 && z < -4.8) return true;
+  if (x > 12.2 && z > -0.2 && z < 5.6) return true;
+  if (x > 4.6 && x < 9.4 && z > 7.7 && z < 10.2) return true;
   return false;
 };
 
@@ -1147,7 +1108,6 @@ function Room({ showLabels }) {
 
   return (
     <group>
-      {/* floor, kitchen tiles, game-zone carpet, door mat */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[34, 24]} />
         <meshStandardMaterial color="#12283f" roughness={0.85} />
@@ -1156,7 +1116,6 @@ function Room({ showLabels }) {
       <Box p={[12.8, 0.01, -8]} s={[8.4, 0.02, 6]} c="#1c4a3f" />
       <Box p={[0, 0.02, 11]} s={[3, 0.04, 1.4]} c="#ff7a6b" />
 
-      {/* translucent walls, door gap at the front */}
       <Wall p={[0, 2.6, -12]} s={[34, 5.2, 0.3]} />
       <Wall p={[-17, 2.6, 0]} s={[0.3, 5.2, 24]} />
       <Wall p={[17, 2.6, 0]} s={[0.3, 5.2, 24]} />
@@ -1166,7 +1125,6 @@ function Room({ showLabels }) {
       <Box p={[-1.6, 1.5, 12]} s={[0.2, 3, 0.36]} c="#ffa24a" e="#ffa24a" ei={0.35} />
       <Box p={[1.6, 1.5, 12]} s={[0.2, 3, 0.36]} c="#ffa24a" e="#ffa24a" ei={0.35} />
 
-      {/* windows (left wall, above the TV lounge) */}
       {[-9.5, -5, -0.5].map((z) => (
         <group key={z}>
           <Box p={[-16.86, 2.7, z]} s={[0.1, 2.2, 3.0]} c="#14304b" />
@@ -1175,7 +1133,6 @@ function Room({ showLabels }) {
         </group>
       ))}
 
-      {/* ===== TV lounge (back left) ===== */}
       <Rug p={[-7, 0, -8]} w={9} d={6} c="#14304b" edge="#ffa24a" />
       <TVScreen p={[-7, 2.0, -11.8]} />
       <Box p={[-7, 2.0, -11.74]} s={[4.6, 2.7, 0.05]} c="#14304b" />
@@ -1196,7 +1153,6 @@ function Room({ showLabels }) {
       <Beanbag p={[-3.0, 0.35, -10.4]} c="#5ce1e6" />
       <Beanbag p={[-4.2, 0.35, -10.8]} c="#ff7a6b" />
 
-      {/* ===== pantry & coffee bar (left wall, front) ===== */}
       <Box p={[-16.3, 0.475, 5.5]} s={[1.0, 0.95, 8]} c="#14304b" />
       <Box p={[-16.25, 0.98, 5.5]} s={[1.1, 0.06, 8.1]} c="#e8f4ff" />
       <Box p={[-16.6, 3.0, 5.5]} s={[0.5, 1.2, 8]} c="#1d4f7a" />
@@ -1226,7 +1182,6 @@ function Room({ showLabels }) {
       <Avatar p={[-14.6, 0, 6.8]} ry={-Math.PI / 2} shirt="#7aa2ff" hair="#3a2a1d" holding="mug" phase={1.7} />
       <Avatar p={[-11.0, 0, 8.6]} ry={Math.PI * 0.75} shirt="#5ce1e6" hair="#141b24" skin="#c68863" holding="drink" phase={2.2} />
 
-      {/* ===== high-top collaboration tables (centre-front) ===== */}
       <HighTop p={chatCenter} />
       <HighTop p={[3.4, 0, 3.4]} />
       {chatPeople.map((c, i) => (
@@ -1236,12 +1191,10 @@ function Room({ showLabels }) {
       <Pendant p={[-2.5, 4.0, 5.5]} drop={1.2} c="#5ce1e6" />
       <Pendant p={[3.4, 4.0, 3.4]} drop={1.2} c="#5ce1e6" />
 
-      {/* ===== phone booths (back, middle) ===== */}
       <PhoneBooth p={[1.5, 0, -10.6]} />
       <PhoneBooth p={[4.0, 0, -10.6]} person={{ shirt: "#7aa2ff", hair: "#2c1e16", holding: "laptop", phase: 1.1 }} />
       <PhoneBooth p={[6.5, 0, -10.6]} />
 
-      {/* ===== game zone (back right) ===== */}
       <PingPongTable p={[12, 0, -7.5]} />
       <Avatar p={[9.7, 0, -7.5]} ry={Math.PI / 2} shirt="#ff7a6b" hair="#141b24" holding="paddle" role="player" phase={0} />
       <Avatar p={[14.3, 0, -7.5]} ry={-Math.PI / 2} shirt="#5ce1e6" hair="#7a3b1d" skin="#8d5a3b" holding="paddle" role="player" phase={1.3} />
@@ -1252,7 +1205,6 @@ function Room({ showLabels }) {
       <Cyl p={[14, 2.0, -11.72]} r={0.08} h={0.06} c="#e8f4ff" e="#e8f4ff" ei={0.4} rotation={[Math.PI / 2, 0, 0]} />
       <NightLight p={[12, 4.2, -7.5]} power={26} distance={13} color="#bfe3ff" />
 
-      {/* ===== library nook (right wall) ===== */}
       <Bookshelf p={[16.5, 0, 2.5]} />
       <Rug p={[13.8, 0, 2.5]} w={3.4} d={4.6} c="#1d4f7a" edge="#5ce1e6" />
       <group position={[14.4, 0, 1.0]} rotation={[0, -Math.PI / 2, 0]}>
@@ -1264,7 +1216,6 @@ function Room({ showLabels }) {
       <Cyl p={[14.4, 0.3, 2.5]} r={0.3} h={0.6} c="#ffa24a" />
       <FloorLamp p={[15.4, 0, 5.2]} light />
 
-      {/* ===== reception (front right) ===== */}
       <Box p={[7, 0.55, 8.5]} s={[4.2, 1.1, 0.95]} c="#ffa24a" />
       <Box p={[7, 1.12, 8.5]} s={[4.4, 0.05, 1.1]} c="#e8f4ff" />
       <mesh position={[6.2, 1.5, 8.8]}>
@@ -1277,16 +1228,13 @@ function Room({ showLabels }) {
       <Box p={[16.88, 2.6, 8.5]} s={[0.1, 2.8, 4.4]} c="#14304b" />
       <BoltLogo p={[16.72, 2.5, 8.5]} ry={-Math.PI / 2} />
 
-      {/* colleagues walking through the lounge */}
       <Walker speed={0.03} offset={0} shirt="#ff9ec7" hair="#2c1e16" lanyard />
       <Walker speed={0.026} offset={1.1} shirt="#7aa2ff" hair="#7a3b1d" skin="#c68863" holding="mug" phase={2} />
 
-      {/* plants */}
       {[[-16, -11.2], [16, -11.2], [-16, 11.2], [16, 11.2], [-1.2, -11], [9, -11.2], [-2.2, 10.8], [2.2, 10.8], [11.5, 10.8]].map(([x, z]) => (
         <Plant key={`${x}${z}`} p={[x, 0, z]} />
       ))}
 
-      {/* ceiling light strips (glow, no shadows) */}
       {[-12, -4, 4, 12].map((x) => (
         <mesh key={x} position={[x, 5.1, 0]}>
           <boxGeometry args={[0.25, 0.06, 20]} />
@@ -1298,8 +1246,6 @@ function Room({ showLabels }) {
     </group>
   );
 }
-
-/* ---------- Camera rig ---------- */
 
 function Rig({ apiRef }) {
   const camera = useThree((s) => s.camera);
@@ -1355,8 +1301,6 @@ function Rig({ apiRef }) {
   return null;
 }
 
-/* ---------- Page ---------- */
-
 const glass = {
   background: "linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,.05))",
   backdropFilter: "blur(16px) saturate(170%)",
@@ -1395,11 +1339,18 @@ const VIEW_BUTTONS = [
 export default function OfficeLounge({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
-  const mix = useRef(0); // 0 = day, 1 = night (animated by <DayNight />)
+  const mix = useRef(0);
   const [night, setNight] = useState(false);
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
-  const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
+  const [walk, setWalk] = useState(Boolean(space));
+
+  const exitSpace = () =>
+    space?.id
+      ? navigate("/avatar-select", {
+          state: { next: spacePath(space.id, space.template || "officelounge") },
+        })
+      : navigate("/dashboard");
 
   const handleGo = (view) => {
     setWalk(false);
@@ -1464,7 +1415,7 @@ export default function OfficeLounge({ space }) {
 
         <AvatarController
           enabled={walk}
-          roomId={space?._id || space?.code || "office-lounge-default"}
+          roomId={space?.id || space?.code}
           spawn={{ x: 0, y: 0, z: 9 }}
           scale={0.5}
           speed={8}
@@ -1473,7 +1424,6 @@ export default function OfficeLounge({ space }) {
         />
       </Canvas>
 
-      {/* title */}
       <div
         style={{
           ...glass,
@@ -1495,7 +1445,6 @@ export default function OfficeLounge({ space }) {
         </div>
       </div>
 
-      {/* Top Right Controls */}
       <div
         style={{
           position: "absolute",
@@ -1516,23 +1465,19 @@ export default function OfficeLounge({ space }) {
         </div>
 
         <div style={{ ...glass, display: "flex", gap: 4, padding: 5, borderRadius: 999 }}>
-          <button style={btn(false)} onClick={() => navigate("/avatar-select")}>
-            Change Avatar
-          </button>
           <button
             style={{
               ...btn(false),
               background: "rgba(255,122,107,.24)",
               color: "#ffd9d4",
             }}
-            onClick={() => navigate("/dashboard")}
+            onClick={exitSpace}
           >
             Exit Space
           </button>
         </div>
       </div>
 
-      {/* controls */}
       <div
         style={{
           ...glass,

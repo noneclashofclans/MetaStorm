@@ -279,7 +279,7 @@ function Tile({ stream, name, muted = false, mirror = false }) {
           {(name || "?").charAt(0).toUpperCase()}
         </div>
       )}
-      <span
+     <span
         style={{
           position: "absolute",
           left: 6,
@@ -287,6 +287,7 @@ function Tile({ stream, name, muted = false, mirror = false }) {
           padding: "2px 8px",
           borderRadius: 999,
           background: "rgba(4,18,31,.75)",
+          color: "#e8f4ff",
           fontSize: 11,
           fontWeight: 600,
         }}
