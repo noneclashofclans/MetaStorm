@@ -11,16 +11,22 @@ const spacesRoutes = require('./routes/spaces');
 
 const app = express();
 const server = http.createServer(app);
-const PORT = 7000;
+const PORT = process.env.PORT || 7000;
+
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://meta-storm.vercel.app',
+  process.env.CLIENT_URL,
+].filter(Boolean);
 
 const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:5173',
+    origin: allowedOrigins,
     credentials: true,
   },
 });
 
-app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -103,7 +109,7 @@ async function start() {
     process.exit(1);
   }
 
-  server.listen(PORT, () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on PORT: ${PORT}`);
   });
 }
