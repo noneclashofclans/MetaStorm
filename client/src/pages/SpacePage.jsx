@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { spacePath } from "../utils/spaceMaps";
+import SpaceComms from "../components/SpaceComms";
 import EventHall from "./Event_hall";
 import Classroom from "./Classroom";
 import OfficeLounge from "./OfficeLounge";
@@ -106,13 +107,17 @@ export function SpaceRoom({ template }) {
   return (
     <>
       <MapComponent space={space} />
-      <button
+
+      {/* live chat + video call, shown over every map */}
+      <SpaceComms roomId={id} />
+
+            <button
         type="button"
         onClick={leave}
         style={{
           position: "fixed",
-          top: 12,
-          left: 12,
+          bottom: 16,
+          right: 16,
           zIndex: 50,
           padding: "8px 14px",
           borderRadius: 10,

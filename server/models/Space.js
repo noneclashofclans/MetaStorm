@@ -33,6 +33,8 @@ const spaceSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+spaceSchema.index({ "members.emailId": 1 });
+
 const Space = mongoose.model("Space", spaceSchema);
 
 module.exports = Space;

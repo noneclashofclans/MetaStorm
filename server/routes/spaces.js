@@ -6,6 +6,7 @@ const Space = require("../models/Space");
 const { TEMPLATES } = Space;
 const router = express.Router();
 
+// No 0/O or 1/I so codes are easy to read out and type
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
 const CODE_REGEX = /^[A-Z0-9]{6}$/;
@@ -15,25 +16,22 @@ const generateCode = () =>
     { length: CODE_LENGTH },
     () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]
   ).join("");
-
+  
 const getEmailId = (req) => {
   const auth = req.headers.authorization || "";
-  if (auth.startsWith("Bearer ")) {
-    const token = auth.slice(7).trim();
-    if (token && token !== "null" && token !== "undefined") {
-      try {
-        const decoded = process.env.JWT_SECRET
-          ? jwt.verify(token, process.env.JWT_SECRET)
-          : jwt.decode(token);
-        const tokenEmail = decoded?.email || decoded?.emailId;
-        if (tokenEmail) return String(tokenEmail).trim().toLowerCase();
-      } catch (err) {
-        console.log(err.message);
-      }
-    }
+  if (!auth.startsWith("Bearer ")) return null;
+
+  const token = auth.slice(7).trim();
+  if (!token || token === "null" || token === "undefined") return null;
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
+    const key = decoded?.email || decoded?.guest_id;
+    return key ? String(key).trim().toLowerCase() : null;
+  } catch (err) {
+    console.log("JWT error:", err.message);
+    return null;
   }
-  const fallback = req.body?.emailId || req.query?.emailId;
-  return fallback ? String(fallback).trim().toLowerCase() : null;
 };
 
 const formatSpace = (space, emailId) => {
@@ -53,10 +51,11 @@ const formatSpace = (space, emailId) => {
   };
 };
 
+// GET /api/spaces — spaces the user owns or has joined
 router.get("/", async (req, res) => {
   try {
     const emailId = getEmailId(req);
-    if (!emailId) return res.status(401).json({ message: "Unauthorized: emailId missing." });
+    if (!emailId) return res.status(401).json({ message: "Unauthorized: please sign in again." });
 
     const docs = await Space.find({
       $or: [{ ownerEmail: emailId }, { "members.emailId": emailId }],
@@ -72,7 +71,7 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const emailId = getEmailId(req);
-    if (!emailId) return res.status(401).json({ message: "Unauthorized: emailId missing." });
+    if (!emailId) return res.status(401).json({ message: "Unauthorized: please sign in again." });
 
     const { name, template } = req.body;
     if (!name?.trim() || !TEMPLATES.includes(template)) {
@@ -106,10 +105,11 @@ router.post("/", async (req, res) => {
   }
 });
 
+// POST /api/spaces/join — another user enters with the code
 router.post("/join", async (req, res) => {
   try {
     const emailId = getEmailId(req);
-    if (!emailId) return res.status(401).json({ message: "Unauthorized: emailId missing." });
+    if (!emailId) return res.status(401).json({ message: "Unauthorized: please sign in again." });
 
     const code = String(req.body?.code || "").trim().toUpperCase();
     if (!CODE_REGEX.test(code)) {
@@ -134,10 +134,11 @@ router.post("/join", async (req, res) => {
   }
 });
 
+// POST /api/spaces/:id/enter
 router.post("/:id/enter", async (req, res) => {
   try {
     const emailId = getEmailId(req);
-    if (!emailId) return res.status(401).json({ message: "Unauthorized: emailId missing." });
+    if (!emailId) return res.status(401).json({ message: "Unauthorized: please sign in again." });
 
     const space = await Space.findById(req.params.id);
     if (!space) return res.status(404).json({ message: "Space not found." });
@@ -154,10 +155,11 @@ router.post("/:id/enter", async (req, res) => {
   }
 });
 
+// DELETE /api/spaces/:id — creator only
 router.delete("/:id", async (req, res) => {
   try {
     const emailId = getEmailId(req);
-    if (!emailId) return res.status(401).json({ message: "Unauthorized: emailId missing." });
+    if (!emailId) return res.status(401).json({ message: "Unauthorized: please sign in again." });
 
     const space = await Space.findById(req.params.id);
     if (!space) return res.status(404).json({ message: "Space not found." });
