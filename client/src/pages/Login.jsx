@@ -7,7 +7,7 @@ import "../index.css";
 import "./Auth.css";
 
 
-const BACKEND_URL = "http://localhost:7000";
+const BACKEND_URL = "https://metastorm.onrender.com";
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 function Field({ id, label, error, ...props }) {
