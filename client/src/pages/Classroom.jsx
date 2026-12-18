@@ -9,6 +9,48 @@ import { spacePath } from "../utils/spaceMaps";
 const MIN_DIST = 4;
 const MAX_DIST = 110;
 
+/* ---------- 2000s Y2K design tokens (matching SpaceComms & Forest) ---------- */
+const y2k = {
+  font: "Tahoma, Verdana, Geneva, sans-serif",
+  display: '"Trebuchet MS", Tahoma, Verdana, sans-serif',
+  border: "#0f4a8a",
+  ink: "#10243e",
+  inkSoft: "#3d5e86",
+  panel: "linear-gradient(#f7fbff, #d6e6f7)",
+  titlebar: "linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #1c64b3 100%)",
+  blueGel: "linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #4a9fe8 100%)",
+  orangeGel: "linear-gradient(#ffe3a6 0%, #ffbd4a 48%, #ff9a1f 50%, #ffc15e 100%)",
+  redGel: "linear-gradient(#ff9a8a 0%, #e5432c 48%, #c42a14 50%, #e85a44 100%)",
+};
+
+const panelStyle = {
+  background: y2k.panel,
+  border: `1px solid ${y2k.border}`,
+  borderRadius: 8,
+  boxShadow: "3px 4px 8px rgba(0,0,0,.45), inset 0 1px 0 #fff",
+  color: y2k.ink,
+  fontFamily: y2k.font,
+  fontSize: 13,
+};
+
+const gelBtn = (on, danger = false) => ({
+  padding: "6px 12px",
+  border: `1px solid ${danger ? "#a82a14" : on ? "#a85500" : y2k.border}`,
+  borderRadius: 6,
+  background: danger ? y2k.redGel : on ? y2k.orangeGel : y2k.blueGel,
+  color: on && !danger ? "#3a1d00" : "#fff",
+  textShadow:
+    on && !danger
+      ? "0 1px 0 rgba(255,255,255,.65)"
+      : danger
+      ? "0 -1px 0 rgba(90,0,0,.7)"
+      : "0 -1px 0 rgba(0,40,90,.7)",
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,.85), 0 1px 2px rgba(0,0,0,.4)",
+  font: `700 12px ${y2k.font}`,
+  cursor: "pointer",
+  pointerEvents: "auto",
+});
+
 const VIEWS = {
   overview: { pos: [0, 22, 32], target: [0, 0, 0] },
   campus: { pos: [34, 34, 48], target: [0, 0, 4] },
@@ -673,7 +715,6 @@ function SkyAtmosphere({ isNight }) {
 
   return (
     <>
-      {/* Sun or Moon */}
       {isNight ? (
         <mesh position={[-36, 36, -42]}>
           <sphereGeometry args={[3.2, 24, 24]} />
@@ -686,7 +727,6 @@ function SkyAtmosphere({ isNight }) {
         </mesh>
       )}
 
-      {/* Night Stars */}
       {isNight &&
         stars.map(([sx, sy, sz, sr], i) => (
           <mesh key={i} position={[sx, sy, sz]}>
@@ -695,7 +735,6 @@ function SkyAtmosphere({ isNight }) {
           </mesh>
         ))}
 
-      {/* Clouds */}
       <group ref={cloudsRef}>
         {clouds.map(([cx, cy, cz, sc], i) => (
           <group key={i} position={[cx, cy, cz]} scale={[sc, sc * 0.65, sc]}>
@@ -730,7 +769,6 @@ function SkyAtmosphere({ isNight }) {
         ))}
       </group>
 
-      {/* Birds */}
       <group ref={birdsRef} position={[12, 13, 0]}>
         {[
           [0, 0, 0],
@@ -892,18 +930,18 @@ function Label({ t, p }) {
     <Html position={p} center distanceFactor={24} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
       <div
         style={{
-          background: "rgba(4,18,31,.76)",
-          color: "#e8f4ff",
-          padding: "4px 11px",
-          borderRadius: 999,
-          fontSize: 12,
-          fontWeight: 600,
-          border: "1px solid rgba(255,255,255,.28)",
+          background: "#ffffe1",
+          color: "#000",
+          padding: "2px 8px",
+          borderRadius: 0,
+          fontSize: 11,
+          fontWeight: 700,
+          border: "1px solid #000",
           whiteSpace: "nowrap",
           pointerEvents: "none",
           userSelect: "none",
-          fontFamily: "system-ui, sans-serif",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.35)",
+          fontFamily: y2k.font,
+          boxShadow: "2px 2px 0 rgba(0,0,0,0.45)",
         }}
       >
         {t}
@@ -1034,7 +1072,6 @@ function Room({ showLabels, isNight }) {
         <Plant key={`${x}${z}`} p={[x, 0, z]} />
       ))}
 
-      {/* Ceiling panel lights (brighter at night, softer in daylight) */}
       {[-8, 0, 8].map((x) =>
         [-7, -2, 3, 8].map((z) => (
           <Box
@@ -1131,28 +1168,6 @@ const isBlockedClassroom = (x, z) => {
 
 /* ---------- Page ---------- */
 
-const glass = {
-  background: "linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,.05))",
-  backdropFilter: "blur(16px) saturate(170%)",
-  WebkitBackdropFilter: "blur(16px) saturate(170%)",
-  border: "1px solid rgba(255,255,255,.2)",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,.4), 0 10px 30px rgba(2,8,18,.4)",
-  color: "#e8f4ff",
-  fontFamily: "system-ui, sans-serif",
-};
-
-const btn = (on) => ({
-  padding: "9px 15px",
-  border: 0,
-  borderRadius: 999,
-  background: on ? "#ffa24a" : "rgba(255,255,255,.1)",
-  color: on ? "#1a1300" : "#e8f4ff",
-  font: "600 13px system-ui, sans-serif",
-  cursor: "pointer",
-  pointerEvents: "auto",
-  transition: "background 0.2s ease, transform 0.15s ease",
-});
-
 export default function Classroom({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
@@ -1161,13 +1176,7 @@ export default function Classroom({ space }) {
   const [isNight, setIsNight] = useState(false);
   const [walk, setWalk] = useState(Boolean(space)); // walk mode is on when opened inside a space
 
-  // leaving opens avatar select, then re-enters this same space
-  const exitSpace = () =>
-    space?.id
-      ? navigate("/avatar-select", {
-          state: { next: spacePath(space.id, space.template || "classroom") },
-        })
-      : navigate("/dashboard");
+  const exitSpace = () => navigate("/dashboard");
 
   const handleGo = (view) => {
     setWalk(false);
@@ -1253,22 +1262,35 @@ export default function Classroom({ space }) {
         />
       </Canvas>
 
-      {/* Top Left Title */}
+      {/* Top Left Title Window */}
       <div
         style={{
-          ...glass,
+          ...panelStyle,
           position: "absolute",
-          top: 16,
-          left: 16,
-          padding: "12px 18px",
-          borderRadius: 18,
-          maxWidth: "calc(100% - 200px)",
+          top: 14,
+          left: 14,
+          overflow: "hidden",
+          maxWidth: "calc(100% - 260px)",
           pointerEvents: "none",
           userSelect: "none",
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 18 }}>Classroom &amp; Campus</div>
-        <div style={{ fontSize: 13, opacity: 0.82, marginTop: 2 }}>
+        <div
+          style={{
+            padding: "5px 12px",
+            background: y2k.titlebar,
+            borderBottom: `1px solid ${y2k.border}`,
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)",
+            color: "#fff",
+            textShadow: "0 -1px 0 rgba(0,40,90,.7)",
+            fontFamily: y2k.display,
+            fontWeight: 700,
+            fontSize: 14,
+          }}
+        >
+          🏫 Classroom &amp; Campus
+        </div>
+        <div style={{ padding: "6px 12px", fontSize: 12, color: y2k.inkSoft }}>
           {walk
             ? "W A S D to move · Space to jump · drag to look around"
             : "Drag to rotate · right-drag to pan · scroll or pinch to zoom"}
@@ -1279,84 +1301,63 @@ export default function Classroom({ space }) {
       <div
         style={{
           position: "absolute",
-          top: 16,
-          right: 16,
+          top: 14,
+          right: 14,
           display: "flex",
           alignItems: "center",
-          gap: 8,
+          gap: 6,
         }}
       >
         <div
           role="group"
           aria-label="Time of day"
-          style={{
-            ...glass,
-            display: "flex",
-            gap: 4,
-            padding: 5,
-            borderRadius: 999,
-          }}
+          style={{ ...panelStyle, display: "flex", gap: 5, padding: 5, borderRadius: 6 }}
         >
-          <button style={btn(!isNight)} aria-pressed={!isNight} onClick={() => setIsNight(false)}>
+          <button style={gelBtn(!isNight)} aria-pressed={!isNight} onClick={() => setIsNight(false)}>
             ☀ Day
           </button>
-          <button style={btn(isNight)} aria-pressed={isNight} onClick={() => setIsNight(true)}>
+          <button style={gelBtn(isNight)} aria-pressed={isNight} onClick={() => setIsNight(true)}>
             🌙 Night
           </button>
         </div>
 
-        <div
-          style={{
-            ...glass,
-            display: "flex",
-            gap: 4,
-            padding: 5,
-            borderRadius: 999,
-          }}
-        >
-          <button
-            style={{
-              ...btn(false),
-              background: "rgba(255,122,107,.24)",
-              color: "#ffd9d4",
-            }}
-            onClick={exitSpace}
-          >
+        <div style={{ ...panelStyle, display: "flex", padding: 5, borderRadius: 6 }}>
+          <button style={gelBtn(false, true)} onClick={exitSpace}>
             Exit Space
           </button>
         </div>
       </div>
 
-      {/* Bottom Camera & Labels Bar */}
+      {/* Bottom Camera & Labels Dock */}
       <div
         style={{
-          ...glass,
+          ...panelStyle,
           position: "absolute",
-          bottom: 16,
+          bottom: 14,
           left: "50%",
           transform: "translateX(-50%)",
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "center",
-          gap: 6,
-          padding: 8,
-          borderRadius: 28,
+          gap: 5,
+          padding: 6,
+          borderRadius: 8,
           maxWidth: "calc(100% - 24px)",
           pointerEvents: "none",
         }}
       >
-        <button style={btn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
-        <button style={btn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
-        <button style={btn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
-        <button style={btn(activeView === "overview")} onClick={() => handleGo("overview")}>Overview</button>
-        <button style={btn(activeView === "campus")} onClick={() => handleGo("campus")}>Campus</button>
-        <button style={btn(activeView === "river")} onClick={() => handleGo("river")}>River</button>
-        <button style={btn(activeView === "top")} onClick={() => handleGo("top")}>Top view</button>
-        <button style={btn(activeView === "board")} onClick={() => handleGo("board")}>Board</button>
-        <button style={btn(activeView === "seat")} onClick={() => handleGo("seat")}>Seat view</button>
-        <button style={btn(activeView === "computers")} onClick={() => handleGo("computers")}>Computers</button>
-        <button style={btn(activeView === "reading")} onClick={() => handleGo("reading")}>Reading corner</button>
-        <button style={btn(labels)} aria-pressed={labels} onClick={() => setLabels((l) => !l)}>Labels</button>
+        <button style={gelBtn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
+        <button style={gelBtn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
+        <button style={gelBtn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>
+        <button style={gelBtn(activeView === "overview")} onClick={() => handleGo("overview")}>Overview</button>
+        <button style={gelBtn(activeView === "campus")} onClick={() => handleGo("campus")}>Campus</button>
+        <button style={gelBtn(activeView === "river")} onClick={() => handleGo("river")}>River</button>
+        <button style={gelBtn(activeView === "top")} onClick={() => handleGo("top")}>Top view</button>
+        <button style={gelBtn(activeView === "board")} onClick={() => handleGo("board")}>Board</button>
+        <button style={gelBtn(activeView === "seat")} onClick={() => handleGo("seat")}>Seat view</button>
+        <button style={gelBtn(activeView === "computers")} onClick={() => handleGo("computers")}>Computers</button>
+        <button style={gelBtn(activeView === "reading")} onClick={() => handleGo("reading")}>Reading corner</button>
+        <button style={gelBtn(labels)} aria-pressed={labels} onClick={() => setLabels((l) => !l)}>Labels</button>
       </div>
     </div>
   );

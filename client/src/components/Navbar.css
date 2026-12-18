@@ -1,191 +1,298 @@
-.ms .ms-nav {
+.ms {
+  --y2k-font: Tahoma, Verdana, Geneva, sans-serif;
+  --y2k-display: "Trebuchet MS", Tahoma, Verdana, sans-serif;
+  --y2k-border: #0f4a8a;
+  --y2k-orange-line: #ff9a1f;
+}
+
+/* ---------- The bar ---------- */
+/* `.ms-nav.ms-nav` doubles the class so this beats `.glass` from styles.css */
+.ms .ms-nav.ms-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
   position: fixed;
-  top: 14px;
+  top: 0;
   left: 0;
   right: 0;
   z-index: 20;
-  width: min(1120px, calc(100% - 28px));
-  margin: 0 auto;
-  padding: 10px 12px 10px 24px;
-  border-radius: 999px;
-  transition: background .3s, box-shadow .3s, border-radius .25s;
-}
-.ms .ms-nav.scrolled,
-.ms .ms-nav.open {
-  background:
-    linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.07));
+  width: 100%;
+  margin: 0;
+  padding: 6px 14px;
+  font-family: var(--y2k-font);
+  font-size: 13px;
+  color: #fff;
+  border: 0;
+  border-bottom: 3px solid var(--y2k-orange-line);
+  border-radius: 0;
+  background: linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #1c64b3 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.55),
-    inset 0 -1px 0 rgba(255,255,255,.1),
-    0 18px 50px rgba(2,8,18,.5);
+    inset 0 1px 0 rgba(255,255,255,.85),
+    0 2px 6px rgba(0,0,0,.45);
 }
-.ms-logo {
-  display: flex; align-items: center; gap: 8px;
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-weight: 800; font-size: 22px;
+.ms .ms-nav.ms-nav.scrolled,
+.ms .ms-nav.ms-nav.open {
+  background: linear-gradient(#7bc0fa 0%, #3f92de 48%, #226fc4 50%, #175aa3 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.85),
+    0 3px 10px rgba(0,0,0,.55);
 }
-.ms-nav nav { display: flex; align-items: center; gap: 6px; font-weight: 500; }
-.ms-navlink { padding: 8px 16px; border-radius: 999px; transition: background .2s, color .2s; }
-.ms-navlink:hover { background: rgba(255,255,255,.14); color: var(--bolt); }
 
+.ms-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--y2k-display);
+  font-weight: 700;
+  font-style: italic;
+  font-size: 24px;
+  letter-spacing: -.5px;
+  color: #fff;
+  text-shadow: 2px 2px 3px rgba(0,30,70,.65), 0 0 1px #003;
+}
+
+.ms-nav nav { display: flex; align-items: center; gap: 4px; }
+
+/* ---------- Links: beveled tabs ---------- */
+.ms-navlink {
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 -1px 0 rgba(0,40,90,.7);
+  transition: none;                /* the 2000s did not ease anything */
+}
+.ms-navlink:hover {
+  border-color: var(--y2k-border);
+  background: linear-gradient(#ffe3a6 0%, #ffbd4a 48%, #ff9a1f 50%, #ffc15e 100%);
+  color: #3a1d00;
+  text-shadow: 0 1px 0 rgba(255,255,255,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+}
+
+/* orange gel call-to-action inside the bar */
+.ms .ms-nav .ms-btn {
+  padding: 7px 18px;
+  border: 1px solid #a85500;
+  border-radius: 6px;
+  font-family: var(--y2k-font);
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a1d00;
+  text-shadow: 0 1px 0 rgba(255,255,255,.65);
+  background: linear-gradient(#ffe3a6 0%, #ffbd4a 48%, #ff9a1f 50%, #ffc15e 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 1px 2px rgba(0,0,0,.4);
+}
+.ms .ms-nav .ms-btn:hover { filter: brightness(1.08); }
+.ms .ms-nav .ms-btn:active { filter: brightness(.93); box-shadow: inset 0 2px 3px rgba(0,0,0,.35); }
+
+/* keyboard focus: the classic dotted ring */
+.ms .ms-nav a:focus-visible,
+.ms .ms-nav button:focus-visible,
+.ms .ms-profile-sidepanel button:focus-visible {
+  outline: 2px dotted #fff;
+  outline-offset: 2px;
+}
+.ms .ms-profile-sidepanel button:focus-visible { outline-color: #0f4a8a; }
+
+/* ---------- Burger: square gel button ---------- */
 .ms .ms-burger {
   display: none;
   position: relative;
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255,255,255,.12);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.4);
-  color: inherit;
+  border: 1px solid var(--y2k-border);
+  border-radius: 6px;
+  background: linear-gradient(#bfe3ff 0%, #7ab9f2 48%, #4a97e0 50%, #6fb1ee 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(0,0,0,.4);
+  color: #fff;
   cursor: pointer;
 }
-.ms .ms-burger:hover { background: rgba(255,255,255,.2); }
+.ms .ms-burger:hover { filter: brightness(1.08); }
+.ms .ms-burger:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
 .ms-burger span {
   position: absolute;
-  left: 13px;
+  left: 12px;                      /* 1px border shifts the box, so 12 not 13 */
   width: 18px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: currentColor;
-  transition: transform .25s, opacity .2s;
+  box-shadow: 0 1px 0 rgba(0,40,90,.6);
+  transition: none;
 }
-.ms-burger span:nth-child(1) { top: 15px; }
-.ms-burger span:nth-child(2) { top: 21px; }
-.ms-burger span:nth-child(3) { top: 27px; }
+.ms-burger span:nth-child(1) { top: 14px; }
+.ms-burger span:nth-child(2) { top: 20px; }
+.ms-burger span:nth-child(3) { top: 26px; }
 .ms-nav.open .ms-burger span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
 .ms-nav.open .ms-burger span:nth-child(2) { opacity: 0; }
 .ms-nav.open .ms-burger span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 
 @keyframes ms-menu-in {
-  from { opacity: 0; transform: translateY(-8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-/* ---------- Account button (in the navbar) ---------- */
+/* ---------- Account button: round orange gel ---------- */
 .ms .ms-user-icon {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255,255,255,.2);
-  background: rgba(255,162,74,.16);
-  color: #ffa24a;
+  border: 1px solid #a85500;
+  background: linear-gradient(#ffe3a6 0%, #ffbd4a 48%, #ff9a1f 50%, #ffc15e 100%);
+  color: #5a2c00;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 3px rgba(0,0,0,.5);
+  transition: none;
 }
-.ms .ms-user-icon:hover,
+.ms .ms-user-icon:hover { filter: brightness(1.08); }
 .ms .ms-user-icon.active {
-  background: rgba(255,162,74,.3);
-  border-color: #ffa24a;
-  transform: scale(1.05);
+  background: linear-gradient(#ffc15e 0%, #ff9a1f 48%, #f08000 50%, #ffae3a 100%);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.4);
 }
 
-/* ---------- Account panel: drops down from the navbar's right edge ---------- */
-/* .ms .x.glass is more specific than `.ms .glass { position: relative }`, so `fixed` wins */
+/* ---------- Account panel: an old-school dialog window ---------- */
+/* .ms .x.glass beats `.ms .glass { position: relative }`, so `fixed` wins */
 .ms .ms-profile-sidepanel.glass {
   position: fixed;
-  top: 78px;
-  right: max(14px, calc((100vw - 1120px) / 2));
-  width: min(300px, calc(100vw - 20px));
-  padding: 18px;
-  border-radius: 22px;
-  background: linear-gradient(135deg, rgba(40,70,110,.88), rgba(15,35,60,.96));
+  top: 64px;
+  right: 14px;
+  width: min(310px, calc(100vw - 20px));
+  padding: 0 14px 14px;
+  font-family: var(--y2k-font);
+  font-size: 13px;
+  color: #10243e;
+  border: 1px solid var(--y2k-border);
+  border-radius: 8px;
+  background: linear-gradient(#f7fbff, #d6e6f7);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 4px 5px 10px rgba(0,0,0,.5), inset 0 1px 0 #fff;
   z-index: 110;
-  animation: msPanelIn .18s ease-out;
-}
-@keyframes msPanelIn {
-  from { opacity: 0; transform: translateY(-8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  animation: ms-menu-in .12s linear;
 }
 
+/* the header row acts as the dialog's title bar */
 .ms-profile-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255,255,255,.12);
+  gap: 10px;
+  margin: 0 -14px 12px;
+  padding: 8px 10px;
+  border-radius: 7px 7px 0 0;
+  border-bottom: 1px solid var(--y2k-border);
+  background: linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #1c64b3 100%);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
 }
 .ms-profile-avatar {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   flex: none;
-  border-radius: 50%;
+  border-radius: 6px;
+  border: 2px solid #fff;
   display: grid;
   place-items: center;
-  background: #ffa24a;
-  color: #1a1300;
+  background: linear-gradient(#ffd27a, #ff9a1f);
+  color: #3a1d00;
   font-weight: 700;
   font-size: 18px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
+  box-shadow: 1px 1px 3px rgba(0,0,0,.5);
 }
 .ms-profile-who { min-width: 0; }
 .ms-profile-name {
   margin: 0;
-  font-weight: 600;
-  font-size: 16px;
+  font-weight: 700;
+  font-size: 14px;
+  text-shadow: 0 -1px 0 rgba(0,40,90,.7);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ms-profile-badge { font-size: 12px; opacity: .7; text-transform: capitalize; }
+.ms-profile-badge { font-size: 11px; text-transform: capitalize; color: #dff0ff; }
+
+/* tiny red close box, like a window's [x] */
 .ms-profile-close {
   margin-left: auto;
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 22px;
   flex: none;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255,255,255,.1);
-  color: inherit;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  background: linear-gradient(#ff9a8a 0%, #e5432c 48%, #c42a14 50%, #e85a44 100%);
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 -1px 0 rgba(90,0,0,.7);
+  box-shadow: 0 1px 2px rgba(0,0,0,.5);
   cursor: pointer;
-  opacity: .8;
 }
-.ms-profile-close:hover { opacity: 1; background: rgba(255,255,255,.2); }
+.ms-profile-close:hover { filter: brightness(1.12); }
 
-.ms-profile-info { margin: 14px 0 16px; display: grid; gap: 12px; font-size: 14px; }
-.ms-profile-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
-.ms-profile-row dt { opacity: .65; flex: none; }
-.ms-profile-row dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.ms-profile-info { margin: 0 0 14px; display: grid; gap: 0; font-size: 13px; }
+.ms-profile-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 6px 0;
+  border-bottom: 1px dotted #8fb0d4;
+}
+.ms-profile-row dt { color: #3d5e86; font-weight: 700; flex: none; }
+.ms-profile-row dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 
-.ms button.ms-btn { font: inherit; font-weight: 600; cursor: pointer; }
-.ms button.ms-btn:not(.glass) { border: 0; }
-.ms .ms-profile-sidepanel .ms-btn.small { width: 100%; margin: 0; justify-content: center; text-align: center; }
-.ms-profile-confirm p { margin: 0 0 10px; font-size: 14px; opacity: .85; }
+/* buttons inside the panel: blue gel */
+.ms button.ms-btn { font: inherit; font-weight: 700; cursor: pointer; }
+.ms .ms-profile-sidepanel .ms-btn {
+  width: 100%;
+  margin: 0;
+  padding: 8px 14px;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid var(--y2k-border);
+  border-radius: 6px;
+  font-family: var(--y2k-font);
+  font-size: 13px;
+  color: #fff;
+  text-shadow: 0 -1px 0 rgba(0,40,90,.7);
+  background: linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #4a9fe8 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 1px 2px rgba(0,0,0,.4);
+}
+.ms .ms-profile-sidepanel .ms-btn:hover { filter: brightness(1.08); }
+.ms .ms-profile-sidepanel .ms-btn:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.4); }
+.ms-profile-confirm p { margin: 0 0 10px; color: #10243e; }
 .ms-profile-actions { display: flex; gap: 8px; }
 
-/* ---------- Show / Hide password (account panel) ---------- */
+/* ---------- Show / Hide password: a classic blue hyperlink ---------- */
 .ms-profile-pass { display: inline-flex; align-items: center; gap: 8px; }
 .ms .ms-link-btn {
-  padding: 2px 8px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
   background: transparent;
-  color: #ffa24a;
+  color: #0645ad;
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  text-decoration: underline;
   cursor: pointer;
 }
-.ms .ms-link-btn:hover { background: rgba(255,162,74,.18); }
+.ms .ms-link-btn:hover { color: #d22; background: transparent; }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 750px) {
-  .ms .ms-nav {
-    width: calc(100% - 20px);
-    padding: 8px 8px 8px 18px;
+  .ms .ms-nav.ms-nav {
+    padding: 6px 10px;
     flex-wrap: wrap;
   }
-  .ms .ms-nav.open { border-radius: 28px; }
+  .ms .ms-nav.ms-nav.open { border-radius: 0 0 10px 10px; }
 
-  .ms-logo { font-size: 20px; }
+  .ms-logo { font-size: 21px; }
   .ms .ms-burger { display: block; }
 
   .ms .ms-nav nav {
@@ -194,30 +301,33 @@
     width: 100%;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
-    padding: 10px 6px 8px;
+    gap: 0;
+    padding: 8px 0 4px;
   }
   .ms .ms-nav.open nav {
     display: flex;
-    animation: ms-menu-in .22s ease-out;
+    animation: ms-menu-in .12s linear;
   }
+  /* menu rows look like a plain list with divider lines */
   .ms-navlink {
-    padding: 13px 16px;
-    border-radius: 16px;
-    font-size: 18px;
+    padding: 12px 10px;
+    border-radius: 0;
+    border-bottom: 1px solid rgba(255,255,255,.35);
+    font-size: 15px;
   }
-  .ms .ms-nav nav .ms-btn.small {
-    margin: 6px 0 2px;
-    padding: 14px 20px;
+  .ms-navlink:hover { border-radius: 4px; }
+  .ms .ms-nav nav .ms-btn {
+    margin: 10px 0 4px;
+    padding: 12px 18px;
     text-align: center;
-    font-size: 16px;
+    font-size: 15px;
   }
-  .ms .ms-nav nav .ms-user-icon { align-self: flex-start; margin: 4px 6px; }
+  .ms .ms-nav nav .ms-user-icon { align-self: flex-start; margin: 8px 4px 2px; }
 
   /* account panel becomes a bottom sheet so it never covers the menu */
   .ms .ms-profile-sidepanel.glass {
     top: auto;
-    bottom: 14px;
+    bottom: 10px;
     left: 10px;
     right: 10px;
     width: auto;

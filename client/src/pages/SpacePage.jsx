@@ -6,8 +6,10 @@ import EventHall from "./Event_hall";
 import Classroom from "./Classroom";
 import OfficeLounge from "./OfficeLounge";
 import Forest from "./Forest";
+import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://127.0.0.1:7000";
 
 const MAPS = {
   classroom: Classroom,
@@ -15,6 +17,9 @@ const MAPS = {
   event: EventHall,
   forest: Forest,
 };
+
+const MAX_PLAYERS = 10;
+
 
 async function enterSpace(id, navigate) {
   const token = localStorage.getItem("token");
@@ -71,6 +76,8 @@ export function SpaceRoom({ template }) {
   const navigate = useNavigate();
   const [space, setSpace] = useState(null);
   const [error, setError] = useState("");
+  const [playerCount, setPlayerCount] = useState(0);
+
 
   useEffect(() => {
     setSpace(null);
@@ -93,6 +100,49 @@ export function SpaceRoom({ template }) {
       .catch((err) => setError(err.message));
   }, [id, template, navigate]);
 
+
+  // Live player count
+useEffect(() => {
+    if (!space) return;
+
+    const token = localStorage.getItem("token");
+
+    const socket = io(SOCKET_URL, {
+        auth: { token }
+    });
+
+    const handleSpacePlayers = (players) => {
+        setPlayerCount(Object.keys(players).length);
+    };
+
+    const handlePlayerJoined = () => {
+        setPlayerCount((prev) => Math.min(prev + 1, MAX_PLAYERS));
+    };
+
+    const handlePlayerLeft = () => {
+        setPlayerCount((prev) => Math.max(prev - 1, 0));
+    };
+
+    const handleSpaceFull = (data) => {
+        alert(data.message || "This space is full.");
+        navigate("/dashboard", { replace: true });
+    };
+
+    socket.on("space-players", handleSpacePlayers);
+    socket.on("player-joined", handlePlayerJoined);
+    socket.on("player-left", handlePlayerLeft);
+    socket.on("space-full", handleSpaceFull);
+
+    
+
+    return () => {
+        socket.emit("leave-space");
+        socket.disconnect();
+    };
+
+}, [space, id, navigate]);
+
+
   if (error) return <ErrorView message={error} navigate={navigate} />;
   if (!space) return <p style={{ padding: 24 }}>Loading space…</p>;
 
@@ -100,11 +150,19 @@ export function SpaceRoom({ template }) {
   if (!MapComponent) return <ErrorView message="Unknown map." navigate={navigate} />;
 
   return (
-    <>
-      <MapComponent space={space} />
+        <>
+            <MapComponent space={space} />
 
-      {/* live chat + video call, shown over every map */}
-      <SpaceComms roomId={id} />
-    </>
-  );
+            <div className="player-count">
+                <span className="player-count-dot"></span>
+                <span>Players</span>
+
+                <strong>
+                    {playerCount}/{MAX_PLAYERS}
+                </strong>
+            </div>
+
+            <SpaceComms roomId={id} />
+        </>
+    );
 }

@@ -11,6 +11,9 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
 const CODE_REGEX = /^[A-Z0-9]{6}$/;
 
+const maximum_members = 10;
+
+
 const generateCode = () =>
   Array.from(
     { length: CODE_LENGTH },
@@ -123,6 +126,10 @@ router.post("/join", async (req, res) => {
     if (existing) {
       existing.visitedAt = new Date();
     } else {
+      if (space.length >= maximum_members){
+        return res.status(409).json({message: "10 members per space are allowed at max"});
+      }
+
       space.members.push({ emailId, visitedAt: new Date() });
     }
     await space.save();
@@ -144,8 +151,15 @@ router.post("/:id/enter", async (req, res) => {
     if (!space) return res.status(404).json({ message: "Space not found." });
 
     const existing = space.members.find((m) => m.emailId === emailId);
-    if (existing) existing.visitedAt = new Date();
-    else space.members.push({ emailId, visitedAt: new Date() });
+    if (existing) {
+      existing.visitedAt = new Date();
+    } else {
+      if (space.length >= maximum_members){
+        return res.status(409).json({message: "10 members per space are allowed at max"});
+      }
+      
+      space.members.push({ emailId, visitedAt: new Date() });
+    }
 
     await space.save();
     res.json({ space: formatSpace(space, emailId) });

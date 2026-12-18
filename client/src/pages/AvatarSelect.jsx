@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import Navbar from "../components/Navbar";
-import Planets from "../components/Planets";
 import { AVATARS, buildModel, animateLimbs, disposeObj, renderThumbnails } from "../components/Avatar";
 import "../index.css";
 import "./AvatarSelect.css";
 
 import { useLocation, useNavigate } from "react-router-dom";
-
 
 const TABS = [
   ["all", "All"],
@@ -15,6 +13,18 @@ const TABS = [
   ["f", "Female"],
 ];
 
+/* soft radial blob that grounds the avatar on the stage */
+function makeShadowTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grd.addColorStop(0, "rgba(0,0,0,.55)");
+  grd.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
 
 function Preview({ index, walking }) {
   const mount = useRef(null);
@@ -30,28 +40,46 @@ function Preview({ index, walking }) {
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight("#ffffff", "#5a6fa0", 1.5));
-    const sun = new THREE.DirectionalLight("#fff1d0", 1.8);
-    sun.position.set(3, 6, 8);
-    scene.add(sun);
+    scene.add(new THREE.HemisphereLight("#ffffff", "#5a6fa0", 1.4));
+    const key = new THREE.DirectionalLight("#fff1d0", 2.2);
+    key.position.set(3, 6, 8);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight("#7fb2ff", 1.3);
+    rim.position.set(-5, 4, -5);
+    scene.add(rim);
 
     const stage = new THREE.Group();
     scene.add(stage);
+
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.3, 2.3, 0.12, 48),
+      new THREE.CylinderGeometry(2.3, 2.3, 0.12, 64),
       new THREE.MeshStandardMaterial({ color: "#12283f", roughness: 0.9 })
     );
     disc.position.y = -0.06;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.045, 8, 64), new THREE.MeshBasicMaterial({ color: "#ffa24a" }));
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.3, 0.045, 8, 96),
+      new THREE.MeshBasicMaterial({ color: "#ffa24a" })
+    );
     ring.rotation.x = Math.PI / 2;
-    scene.add(disc, ring);
+
+    const shadowTex = makeShadowTexture();
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 1.9),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.006;
+    scene.add(disc, ring, shadow);
 
     const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
     cam.position.set(0, 2.6, 11.5);
-    cam.lookAt(0, 1.9, 0);
+    cam.lookAt(0, 1.85, 0);
 
     const resize = () => {
       const w = el.clientWidth || 1;
@@ -67,10 +95,10 @@ function Preview({ index, walking }) {
     // drag to spin
     let dragging = false;
     let lastX = 0;
-    const down = (e) => { dragging = true; lastX = e.clientX; renderer.domElement.setPointerCapture?.(e.pointerId); };
+    const dom = renderer.domElement;
+    const down = (e) => { dragging = true; lastX = e.clientX; dom.setPointerCapture?.(e.pointerId); };
     const move = (e) => { if (dragging) { stage.rotation.y += (e.clientX - lastX) * 0.012; lastX = e.clientX; } };
     const up = () => { dragging = false; };
-    const dom = renderer.domElement;
     dom.addEventListener("pointerdown", down);
     dom.addEventListener("pointermove", move);
     dom.addEventListener("pointerup", up);
@@ -95,7 +123,7 @@ function Preview({ index, walking }) {
         stage.add(model);
         shown = want;
       }
-      if (!dragging) stage.rotation.y += dt * 0.6;
+      if (!dragging) stage.rotation.y += dt * 0.5;
       if (limbs) animateLimbs(limbs, st, dt, w);
       renderer.render(scene, cam);
       raf = requestAnimationFrame(tick);
@@ -112,6 +140,7 @@ function Preview({ index, walking }) {
       if (model) disposeObj(model);
       disc.geometry.dispose(); disc.material.dispose();
       ring.geometry.dispose(); ring.material.dispose();
+      shadow.geometry.dispose(); shadow.material.dispose(); shadowTex.dispose();
       renderer.dispose();
       dom.remove();
     };
@@ -167,7 +196,6 @@ export default function AvatarSelect({ allowed = null, taken = [], onSave }) {
 
   return (
     <div className="ms">
-      <Planets />
       <Navbar links={[]} logoHref="/" ctaHref="/dashboard" ctaLabel="Dashboard" />
 
       <main className="sel-main">

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import Planets from "../components/Planets";
 import { AVATARS, renderThumbnails } from "../components/Avatar";
 import { spacePath } from "../utils/spaceMaps";
 import "../index.css";
 import "./Dashboard.css";
-
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
 
 const NAV = [
@@ -16,10 +14,38 @@ const NAV = [
 
 // ids must match the list in server/models/Space.js
 const TEMPLATES = [
-  { id: "classroom", name: "Classroom", icon: "🎓", from: "#5ce1e6", to: "#2b6cff", desc: "Rows of desks, a board, computers and a reading corner." },
-  { id: "office", name: "Office", icon: "🏢", from: "#ffa24a", to: "#ff6a3d", desc: "TV lounge, pantry, phone booths and a game zone." },
-  { id: "event", name: "Event hall", icon: "🎤", from: "#ff7a6b", to: "#12b8c4", desc: "A stage, big screen, seating and networking tables." },
-  { id: "forest", name: "Forest", icon: "🌲", from: "#6fdc8c", to: "#1f8a4c", desc: "Tall pines, a campfire clearing, a stream and winding trails." },
+  {
+    id: "classroom",
+    name: "Classroom",
+    icon: "🎓",
+    from: "#5ce1e6",
+    to: "#2b6cff",
+    desc: "Rows of desks, a board, computers and a reading corner.",
+  },
+  {
+    id: "office",
+    name: "Office",
+    icon: "🏢",
+    from: "#ffa24a",
+    to: "#ff6a3d",
+    desc: "TV lounge, pantry, phone booths and a game zone.",
+  },
+  {
+    id: "event",
+    name: "Event hall",
+    icon: "🎤",
+    from: "#ff7a6b",
+    to: "#12b8c4",
+    desc: "A stage, big screen, seating and networking tables.",
+  },
+  {
+    id: "forest",
+    name: "Forest",
+    icon: "🌲",
+    from: "#6fdc8c",
+    to: "#1f8a4c",
+    desc: "Tall pines, a campfire clearing, a stream and winding trails.",
+  },
 ];
 
 const tplOf = (id) => TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
@@ -63,18 +89,27 @@ async function api(path, { method = "GET", body } = {}) {
   } catch {
     throw Object.assign(
       new Error("Can't reach the server. Check your connection and try again."),
-      { status: 0 }
+      { status: 0 },
     );
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw Object.assign(
       new Error(data.message || "Something went wrong. Please try again."),
-      { status: res.status }
+      { status: res.status },
     );
   }
   return data;
 }
+
+const copyCode = async (code) => {
+  try {
+    await navigator.clipboard.writeText(code);
+    setToast(`Copied code ${code}`);
+  } catch {
+    setToast(`Code: ${code}`);
+  }
+};
 
 /* ---------- small pieces ---------- */
 
@@ -117,7 +152,7 @@ function CreateFlow({ onCreate, onClose }) {
     return Number.isInteger(saved) && AVATARS[saved] ? saved : 0;
   });
   const [displayName, setDisplayName] = useState(
-    () => localStorage.getItem("displayName") || ""
+    () => localStorage.getItem("displayName") || "",
   );
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
@@ -125,7 +160,11 @@ function CreateFlow({ onCreate, onClose }) {
   const thumbs = useThumbs();
 
   const cleanName = name.trim();
-  const titles = { 1: "Name your space", 2: "Choose a map", 3: "Choose your avatar" };
+  const titles = {
+    1: "Name your space",
+    2: "Choose a map",
+    3: "Choose your avatar",
+  };
 
   const goNext = (e) => {
     e.preventDefault();
@@ -151,19 +190,28 @@ function CreateFlow({ onCreate, onClose }) {
 
   const stepClass = (n) => (step === n ? "on" : step > n ? "done" : "");
   const avatarList = AVATARS.map((a, i) => ({ ...a, i })).filter(
-    (a) => filter === "all" || a.g === filter
+    (a) => filter === "all" || a.g === filter,
   );
 
   return (
     <Modal title={titles[step]} onClose={onClose}>
       <ol className="dash-steps" aria-label="Progress">
-        <li className={stepClass(1)} aria-current={step === 1 ? "step" : undefined}>
+        <li
+          className={stepClass(1)}
+          aria-current={step === 1 ? "step" : undefined}
+        >
           <span>1</span> Name
         </li>
-        <li className={stepClass(2)} aria-current={step === 2 ? "step" : undefined}>
+        <li
+          className={stepClass(2)}
+          aria-current={step === 2 ? "step" : undefined}
+        >
           <span>2</span> Map
         </li>
-        <li className={stepClass(3)} aria-current={step === 3 ? "step" : undefined}>
+        <li
+          className={stepClass(3)}
+          aria-current={step === 3 ? "step" : undefined}
+        >
           <span>3</span> Avatar
         </li>
       </ol>
@@ -185,7 +233,11 @@ function CreateFlow({ onCreate, onClose }) {
           <p className="dash-hint">
             This is what you and your members will see on the dashboard.
           </p>
-          <button className="ms-btn dash-wide" type="submit" disabled={!cleanName}>
+          <button
+            className="ms-btn dash-wide"
+            type="submit"
+            disabled={!cleanName}
+          >
             Next: choose a map
           </button>
         </form>
@@ -196,7 +248,11 @@ function CreateFlow({ onCreate, onClose }) {
           <p className="dash-hint dash-hint-top">
             Pick the room for <strong>{cleanName}</strong>.
           </p>
-          <div className="dash-tplgrid" role="radiogroup" aria-label="Map template">
+          <div
+            className="dash-tplgrid"
+            role="radiogroup"
+            aria-label="Map template"
+          >
             {TEMPLATES.map((t) => (
               <button
                 type="button"
@@ -244,7 +300,11 @@ function CreateFlow({ onCreate, onClose }) {
       {step === 3 && (
         <div>
           <div className="dash-tabs glass" role="tablist">
-            {[["all", "All"], ["m", "Male"], ["f", "Female"]].map(([k, label]) => (
+            {[
+              ["all", "All"],
+              ["m", "Male"],
+              ["f", "Female"],
+            ].map(([k, label]) => (
               <button
                 key={k}
                 type="button"
@@ -384,8 +444,8 @@ function DeleteConfirm({ space, onConfirm, onClose }) {
     <Modal title="Delete this space?" onClose={onClose}>
       <p className="dash-warn">
         <strong>{space.name}</strong> will be removed for{" "}
-        {space.members > 1 ? `all ${space.members} members` : "you"}. This
-        can’t be undone.
+        {space.members > 1 ? `all ${space.members} members` : "you"}. This can’t
+        be undone.
       </p>
       {error && (
         <p className="dash-error" role="alert">
@@ -414,7 +474,7 @@ function DeleteConfirm({ space, onConfirm, onClose }) {
   );
 }
 
-function SpaceCard({ s, onEnter, onDelete }) {
+function SpaceCard({ s, onEnter, onDelete, onCopy }) {
   const t = tplOf(s.template);
   const spaceId = s.id || s._id;
 
@@ -426,8 +486,19 @@ function SpaceCard({ s, onEnter, onDelete }) {
       </div>
       <div className="dash-card-body">
         <h3>{s.name}</h3>
-        <p>
-          {t.name} · {s.owner ? "Created by you" : "Joined"} · Code {s.code}
+        <p className="dash-card-meta">
+          <span>
+            {t.name} · {s.owner ? "Created by you" : "Joined"} · Code{" "}
+            <strong>{s.code}</strong>
+          </span>
+          <button
+            type="button"
+            className="dash-copy"
+            onClick={() => onCopy(s.code)}
+            aria-label={`Copy code ${s.code}`}
+          >
+            Copy
+          </button>
         </p>
         <div className="dash-card-actions">
           <button
@@ -487,8 +558,8 @@ function Empty({ searching, tab }) {
         {searching
           ? "No spaces match your search."
           : tab === "mine"
-          ? "You haven’t created any Spaces."
-          : "You haven’t visited any Spaces."}
+            ? "You haven’t created any Spaces."
+            : "You haven’t visited any Spaces."}
         <br />
         {searching ? "Try a different name." : "Create or enter a Space."}
       </p>
@@ -510,7 +581,7 @@ export default function Dashboard() {
 
   const signOut = useCallback(() => {
     ["token", "user", "password", "avatarIndex", "displayName"].forEach((k) =>
-      localStorage.removeItem(k)
+      localStorage.removeItem(k),
     );
     navigate("/signin", { replace: true });
   }, [navigate]);
@@ -522,7 +593,7 @@ export default function Dashboard() {
       signOut();
       return true;
     },
-    [signOut]
+    [signOut],
   );
 
   const load = useCallback(async () => {
@@ -562,7 +633,7 @@ export default function Dashboard() {
     .filter(
       (s) =>
         (tab === "recent" || s.owner) &&
-        s.name.toLowerCase().includes(query.trim().toLowerCase())
+        s.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => toTimestamp(b.visited) - toTimestamp(a.visited));
 
@@ -580,7 +651,9 @@ export default function Dashboard() {
       const { space } = await api(`/spaces/${s.id}/enter`, { method: "POST" });
       if (space) {
         setSpaces((all) =>
-          all.map((x) => ((x.id || x._id) === (space.id || space._id) ? space : x))
+          all.map((x) =>
+            (x.id || x._id) === (space.id || space._id) ? space : x,
+          ),
         );
       }
       // e.g. an event hall space opens at /space/<id>/event_hall
@@ -644,7 +717,6 @@ export default function Dashboard() {
 
   return (
     <div className="ms">
-      <Planets />
       <Navbar links={NAV} logoHref="/" />
 
       <main className="dash-main">
@@ -718,6 +790,7 @@ export default function Dashboard() {
                 s={sp}
                 onEnter={enter}
                 onDelete={(space) => setModal({ type: "delete", space })}
+                onCopy={copyCode}
               />
             ))}
           </div>

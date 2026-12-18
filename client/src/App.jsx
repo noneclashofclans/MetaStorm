@@ -9,6 +9,7 @@ import Classroom from './pages/Classroom'
 import OfficeLounge from './pages/OfficeLounge'
 import Forest from './pages/Forest'
 import AvatarSelect from './pages/AvatarSelect'
+import About from "./pages/About";
 import { SpaceRedirect, SpaceRoom } from "./pages/SpacePage";
 
 const App = () => {
@@ -19,12 +20,7 @@ const App = () => {
       <Route path='/signup' element={<Register />}></Route>
       <Route path='/dashboard' element={<Dashboard />}></Route>
       <Route path='/avatar-select' element={<AvatarSelect />}></Route>
-      
-      {/* For testing */}
-      <Route path='/event_hall' element={<EventHall />}></Route>
-      <Route path='/classroom' element={<Classroom />}></Route>
-      <Route path='/office' element={<OfficeLounge />}></Route>
-      <Route path='/forest' element={<Forest />}></Route>
+      <Route path="/about" element={<About />} />
 
       {/* Actual Ones */}
       <Route path='/space/:id' element={<SpaceRedirect />}></Route>

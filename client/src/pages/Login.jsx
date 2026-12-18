@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from 'axios';
 import Navbar from "../components/Navbar";
-import Planets from "../components/Planets";
 import "../index.css";
 import "./Auth.css";
 
@@ -79,7 +78,6 @@ export default function Login() {
 
   return (
     <div className="ms">
-      <Planets />
       <Navbar
         links={[{ href: "/", label: "Home" }]}
         logoHref="/"

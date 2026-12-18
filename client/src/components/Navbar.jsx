@@ -2,14 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Navbar.css";
 
-const defaultLinks = [
-  { href: "#spaces", label: "Spaces" },
-  { href: "#features", label: "Features" },
-  { href: "#how", label: "How it works" },
-];
-
 export default function Navbar({
-  links = defaultLinks,
   ctaHref = "/signin",
   ctaLabel = "Enter MetaStorm",
   logoHref = "#top",
@@ -32,7 +25,7 @@ export default function Navbar({
         if (token && storedUser) {
           const parsedUser = JSON.parse(storedUser);
           setUser({
-            ...parsedUser
+            ...parsedUser,
           });
         } else {
           setUser(null);
@@ -90,7 +83,7 @@ export default function Navbar({
   };
 
   const toggleProfile = () => {
-    setOpen(false); 
+    setOpen(false);
     setProfileOpen((p) => !p);
   };
 
@@ -114,7 +107,7 @@ export default function Navbar({
           (scrolled ? " scrolled" : "") +
           (open ? " open" : "")
         }
-        style={{ position: "fixed", top: 14, left: 0, right: 0, zIndex: 100 }}
+        style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100 }}
       >
         <a className="ms-logo" href={logoHref} onClick={close}>
           <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
@@ -137,16 +130,9 @@ export default function Navbar({
         </button>
 
         <nav id="ms-menu" className="ms-menu" aria-label="Main">
-          {links.map((l) => (
-            <a
-              key={l.href}
-              className="ms-navlink"
-              href={l.href}
-              onClick={close}
-            >
-              {l.label}
-            </a>
-          ))}
+          <Link className="ms-navlink" to="/about" onClick={close}>
+            About
+          </Link>
 
           {user ? (
             <>

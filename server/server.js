@@ -55,30 +55,67 @@ io.use((socket, next) => {
   next();
 });
 
-/* ---------- game state (unchanged) ---------- */
 const rooms = {};
 
-/* ---------- chat + call state ---------- */
 const COMM = 'comm:';
-const MAX_CALL_SIZE = 6;      // mesh video gets heavy beyond this
+const MAX_PLAYERS = 10;
+const MAX_CALL_SIZE = 6;
 const HISTORY_LIMIT = 50;
-const chatHistory = {};       // spaceId -> [message]
-const callMembers = {};       // spaceId -> { socketId: name }
+const chatHistory = {};
+const callMembers = {}; // spaceId -> { socketId: name }
 
 const cleanName = (n) => String(n || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Guest';
 
 io.on('connection', (socket) => {
-  /* ----- game (unchanged) ----- */
-  socket.on('join-space', ({ roomId, name, avatarIndex, pos, heading }) => {
+  const handleLeave = () => {
+    const rid = socket.data.roomId;
+    if (!rid || !rooms[rid]) return;
+
+    delete rooms[rid][socket.id];
+    socket.to(rid).emit('player-left', socket.id);
+
+    if (Object.keys(rooms[rid]).length === 0) {
+      delete rooms[rid];
+    }
+
+    socket.leave(rid);
+    socket.data.roomId = null;
+  };
+
+  socket.on('join-space', ({ roomId, name, avatarIndex, pos, heading } = {}) => {
     if (!roomId) return;
+
+    if (socket.data.roomId && socket.data.roomId !== roomId) {
+      handleLeave();
+    }
+
+    if (!rooms[roomId]) rooms[roomId] = {};
+
+    // Remove any previous stale socket belonging to the same logged-in user
+    const userKey = socket.data.userKey;
+    if (userKey) {
+      for (const [sid, player] of Object.entries(rooms[roomId])) {
+        if (sid !== socket.id && player.userKey === userKey) {
+          delete rooms[roomId][sid];
+          socket.to(roomId).emit('player-left', sid);
+        }
+      }
+    }
+
+    const current_members = Object.keys(rooms[roomId]).length;
+    if (current_members >= MAX_PLAYERS && !rooms[roomId][socket.id]) {
+      return socket.emit('space-full', {
+        message: `Maximum of ${MAX_PLAYERS} players are allowed in this space.`,
+      });
+    }
 
     socket.join(roomId);
     socket.data.roomId = roomId;
 
-    if (!rooms[roomId]) rooms[roomId] = {};
     rooms[roomId][socket.id] = {
       id: socket.id,
-      name: name || 'Guest',
+      userKey: userKey || null,
+      name: cleanName(name),
       avatarIndex: Number(avatarIndex) || 0,
       pos: pos || { x: 0, y: 0, z: 9 },
       heading: heading ?? Math.PI,
@@ -86,11 +123,10 @@ io.on('connection', (socket) => {
     };
 
     socket.emit('space-players', rooms[roomId]);
-
     socket.to(roomId).emit('player-joined', rooms[roomId][socket.id]);
   });
 
-  socket.on('player-move', ({ roomId, pos, heading, moving }) => {
+  socket.on('player-move', ({ roomId, pos, heading, moving } = {}) => {
     const rid = roomId || socket.data.roomId;
     if (!rid || !rooms[rid]?.[socket.id]) return;
 
@@ -105,18 +141,6 @@ io.on('connection', (socket) => {
       moving: Boolean(moving),
     });
   });
-
-  const handleLeave = () => {
-    const rid = socket.data.roomId;
-    if (!rid || !rooms[rid]) return;
-
-    delete rooms[rid][socket.id];
-    socket.to(rid).emit('player-left', socket.id);
-
-    if (Object.keys(rooms[rid]).length === 0) {
-      delete rooms[rid];
-    }
-  };
 
   socket.on('leave-space', handleLeave);
 
