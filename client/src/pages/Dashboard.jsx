@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { io } from "socket.io-client";
 import Navbar from "../components/Navbar";
 import { AVATARS, renderThumbnails } from "../components/Avatar";
 import { spacePath } from "../utils/spaceMaps";
 import "../index.css";
 import "./Dashboard.css";
+
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://127.0.0.1:7000";
 
 const NAV = [
   { href: "#about", label: "About" },
   { href: "#support", label: "Customer Support" },
 ];
 
-// ids must match the list in server/models/Space.js
 const TEMPLATES = [
   {
     id: "classroom",
@@ -74,6 +76,43 @@ function useThumbs() {
   return thumbs;
 }
 
+function usePresence(ids) {
+  const [counts, setCounts] = useState(null);
+  const socketRef = useRef(null);
+  const idsRef = useRef([]);
+  idsRef.current = ids;
+  const key = ids.join(",");
+
+  useEffect(() => {
+    const socket = io(SOCKET_URL, {
+      auth: { token: localStorage.getItem("token") },
+    });
+    socketRef.current = socket;
+
+    const subscribe = () =>
+      socket.emit("presence-subscribe", { spaceIds: idsRef.current });
+
+    socket.on("connect", subscribe); // also re-runs after a reconnect
+    socket.on("presence-counts", ({ counts }) => setCounts(counts || {}));
+    socket.on("presence-update", ({ spaceId, count }) =>
+      setCounts((c) => ({ ...(c || {}), [spaceId]: count })),
+    );
+
+    return () => {
+      socket.off("connect", subscribe);
+      socket.disconnect();
+    };
+  }, []);
+
+  // the list of spaces changed (loaded, created, joined, deleted): re-subscribe
+  useEffect(() => {
+    const s = socketRef.current;
+    if (s?.connected) s.emit("presence-subscribe", { spaceIds: idsRef.current });
+  }, [key]);
+
+  return counts;
+}
+
 /* ---------- API helper: adds the login token and turns errors into Error(message) ---------- */
 async function api(path, { method = "GET", body } = {}) {
   let res;
@@ -101,15 +140,6 @@ async function api(path, { method = "GET", body } = {}) {
   }
   return data;
 }
-
-const copyCode = async (code) => {
-  try {
-    await navigator.clipboard.writeText(code);
-    setToast(`Copied code ${code}`);
-  } catch {
-    setToast(`Code: ${code}`);
-  }
-};
 
 /* ---------- small pieces ---------- */
 
@@ -474,7 +504,8 @@ function DeleteConfirm({ space, onConfirm, onClose }) {
   );
 }
 
-function SpaceCard({ s, onEnter, onDelete, onCopy }) {
+/* `online` is the live count from the server, or null while it is still loading */
+function SpaceCard({ s, online, onEnter, onDelete, onCopy }) {
   const t = tplOf(s.template);
   const spaceId = s.id || s._id;
 
@@ -482,7 +513,7 @@ function SpaceCard({ s, onEnter, onDelete, onCopy }) {
     <article className="dash-card glass">
       <div className="dash-thumb" style={{ "--a": t.from, "--b": t.to }}>
         <span aria-hidden="true">{t.icon}</span>
-        <em>{s.online ?? 0} online</em>
+        <em>{online == null ? "…" : online} online</em>
       </div>
       <div className="dash-card-body">
         <h3>{s.name}</h3>
@@ -578,6 +609,18 @@ export default function Dashboard() {
   const [loadError, setLoadError] = useState("");
   const [modal, setModal] = useState(null); // null | { type: "create" | "code" | "delete" | "help", space? }
   const [toast, setToast] = useState("");
+
+  // live online counts, keyed by space id
+  const liveCounts = usePresence(spaces.map((s) => s.id || s._id));
+
+  const copyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setToast(`Copied code ${code}`);
+    } catch {
+      setToast(`Code: ${code}`);
+    }
+  };
 
   const signOut = useCallback(() => {
     ["token", "user", "password", "avatarIndex", "displayName"].forEach((k) =>
@@ -788,6 +831,7 @@ export default function Dashboard() {
               <SpaceCard
                 key={sp.id || sp._id}
                 s={sp}
+                online={liveCounts ? (liveCounts[sp.id || sp._id] ?? 0) : null}
                 onEnter={enter}
                 onDelete={(space) => setModal({ type: "delete", space })}
                 onCopy={copyCode}

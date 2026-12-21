@@ -1,0 +1,40 @@
+.plist {
+  position: fixed;
+  top: 87px;
+  left: 12px;
+  z-index: 60;
+  width: 210px;
+  font-family: Tahoma, Verdana, Geneva, sans-serif;
+  font-size: 13px;
+  color: #10243e;
+  border: 1px solid #0f4a8a;
+  border-radius: 8px;
+  background: linear-gradient(#f7fbff, #d6e6f7);
+  box-shadow: 3px 4px 8px rgba(0,0,0,.45), inset 0 1px 0 #fff;
+  overflow: hidden;
+}
+.plist-head {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 10px;
+  border: 0; border-bottom: 1px solid #0f4a8a;
+  background: linear-gradient(#8ccbff 0%, #4a9fe8 48%, #2a7bd0 50%, #1c64b3 100%);
+  color: #fff; font: inherit; font-weight: 700;
+  text-shadow: 0 -1px 0 rgba(0,40,90,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+  cursor: pointer; text-align: left;
+}
+.plist-head strong { margin-left: auto; }
+.plist-head:focus-visible { outline: 2px dotted #fff; outline-offset: -4px; }
+.plist-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d8ffc0, #3cbf1c 60%, #1f7a0a);
+  border: 1px solid #0b4a05;
+}
+.plist-body { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; }
+.plist-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px dotted #8fb0d4; }
+.plist-row:last-child { border-bottom: 0; }
+.plist-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.plist-row em { margin-left: auto; font-style: normal; font-size: 11px; color: #3d5e86; }
+.plist-empty { padding: 8px; color: #3d5e86; }
+
+@media (max-width: 750px) { .plist { top: 62px; left: 8px; width: 180px; } }

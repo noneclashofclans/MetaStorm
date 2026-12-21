@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { io } from "socket.io-client";
 import { spacePath } from "../utils/spaceMaps";
 import SpaceComms from "../components/SpaceComms";
+import PlayerList from "../components/PlayerList";
 import EventHall from "./Event_hall";
 import Classroom from "./Classroom";
 import OfficeLounge from "./OfficeLounge";
 import Forest from "./Forest";
-import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:7000/api";
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://127.0.0.1:7000";
@@ -19,7 +20,6 @@ const MAPS = {
 };
 
 const MAX_PLAYERS = 10;
-
 
 async function enterSpace(id, navigate) {
   const token = localStorage.getItem("token");
@@ -76,8 +76,7 @@ export function SpaceRoom({ template }) {
   const navigate = useNavigate();
   const [space, setSpace] = useState(null);
   const [error, setError] = useState("");
-  const [playerCount, setPlayerCount] = useState(0);
-
+  const [roster, setRoster] = useState({ players: [1], max: MAX_PLAYERS });
 
   useEffect(() => {
     setSpace(null);
@@ -100,48 +99,20 @@ export function SpaceRoom({ template }) {
       .catch((err) => setError(err.message));
   }, [id, template, navigate]);
 
-
-  // Live player count
-useEffect(() => {
+  useEffect(() => {
     if (!space) return;
 
-    const token = localStorage.getItem("token");
+    const socket = io(SOCKET_URL, { auth: { token: localStorage.getItem("token") } });
 
-    const socket = io(SOCKET_URL, {
-        auth: { token }
-    });
-
-    const handleSpacePlayers = (players) => {
-        setPlayerCount(Object.keys(players).length);
-    };
-
-    const handlePlayerJoined = () => {
-        setPlayerCount((prev) => Math.min(prev + 1, MAX_PLAYERS));
-    };
-
-    const handlePlayerLeft = () => {
-        setPlayerCount((prev) => Math.max(prev - 1, 0));
-    };
-
-    const handleSpaceFull = (data) => {
-        alert(data.message || "This space is full.");
-        navigate("/dashboard", { replace: true });
-    };
-
-    socket.on("space-players", handleSpacePlayers);
-    socket.on("player-joined", handlePlayerJoined);
-    socket.on("player-left", handlePlayerLeft);
-    socket.on("space-full", handleSpaceFull);
-
-    
+    const subscribe = () => socket.emit("roster-subscribe", { roomId: id });
+    socket.on("connect", subscribe); // also re-runs after a reconnect
+    socket.on("roster", (r) => setRoster({ players: r.players || [], max: r.max || MAX_PLAYERS }));
 
     return () => {
-        socket.emit("leave-space");
-        socket.disconnect();
+      socket.off("connect", subscribe);
+      socket.disconnect();
     };
-
-}, [space, id, navigate]);
-
+  }, [space, id]);
 
   if (error) return <ErrorView message={error} navigate={navigate} />;
   if (!space) return <p style={{ padding: 24 }}>Loading space…</p>;
@@ -150,19 +121,10 @@ useEffect(() => {
   if (!MapComponent) return <ErrorView message="Unknown map." navigate={navigate} />;
 
   return (
-        <>
-            <MapComponent space={space} />
-
-            <div className="player-count">
-                <span className="player-count-dot"></span>
-                <span>Players</span>
-
-                <strong>
-                    {playerCount}/{MAX_PLAYERS}
-                </strong>
-            </div>
-
-            <SpaceComms roomId={id} />
-        </>
-    );
+    <>
+      <MapComponent space={space} />
+      <PlayerList players={roster.players} max={roster.max} />
+      <SpaceComms roomId={id} />
+    </>
+  );
 }

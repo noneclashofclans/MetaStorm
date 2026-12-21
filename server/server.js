@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const loginRoutes = require('./routes/userLogin');
 const spacesRoutes = require('./routes/spaces');
 const Space = require('./models/Space');
+const { createPresence } = require('./presence');
 
 const app = express();
 const server = http.createServer(app);
@@ -64,9 +65,14 @@ const HISTORY_LIMIT = 50;
 const chatHistory = {};
 const callMembers = {}; // spaceId -> { socketId: name }
 
+// who is online where: feeds the dashboard cards and the in-space player list
+const presence = createPresence(io, rooms, MAX_PLAYERS);
+
 const cleanName = (n) => String(n || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Guest';
 
 io.on('connection', (socket) => {
+  presence.register(socket);
+
   const handleLeave = () => {
     const rid = socket.data.roomId;
     if (!rid || !rooms[rid]) return;
@@ -80,6 +86,8 @@ io.on('connection', (socket) => {
 
     socket.leave(rid);
     socket.data.roomId = null;
+
+    presence.changed(rid);
   };
 
   socket.on('join-space', ({ roomId, name, avatarIndex, pos, heading } = {}) => {
@@ -104,6 +112,8 @@ io.on('connection', (socket) => {
 
     const current_members = Object.keys(rooms[roomId]).length;
     if (current_members >= MAX_PLAYERS && !rooms[roomId][socket.id]) {
+      // stale removal above may have changed the room, so refresh watchers
+      presence.changed(roomId);
       return socket.emit('space-full', {
         message: `Maximum of ${MAX_PLAYERS} players are allowed in this space.`,
       });
@@ -124,6 +134,8 @@ io.on('connection', (socket) => {
 
     socket.emit('space-players', rooms[roomId]);
     socket.to(roomId).emit('player-joined', rooms[roomId][socket.id]);
+
+    presence.changed(roomId);
   });
 
   socket.on('player-move', ({ roomId, pos, heading, moving } = {}) => {

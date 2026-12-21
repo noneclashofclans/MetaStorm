@@ -69,7 +69,7 @@ export default function Register() {
     else if (!/^[\w.-]+$/.test(name))
       next.username = "Use only letters, numbers, dots, dashes and underscores.";
     if (!emailOk(form.email)) next.email = "Enter a valid email address.";
-    if (form.password.length < 8) next.password = "Use at least 8 characters.";
+    if (form.password.length < 5) next.password = "Use at least 5 characters.";
     if (form.confirm !== form.password) next.confirm = "Passwords don't match.";
     setErrors(next);
     setServerError("");
@@ -85,7 +85,7 @@ export default function Register() {
       });
 
       if (response.data) {
-        alert('Registration successfull');
+        alert('Registration successfull. Proceed to login.');
         navigate('/signin');
       }
     } catch (err) {
@@ -139,7 +139,7 @@ export default function Register() {
               id="password"
               label="Password"
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder="At least 5 characters"
               value={form.password}
               onChange={set("password")}
               error={errors.password}
