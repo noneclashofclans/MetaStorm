@@ -504,24 +504,47 @@ function DeleteConfirm({ space, onConfirm, onClose }) {
   );
 }
 
-/* `online` is the live count from the server, or null while it is still loading */
 function SpaceCard({ s, online, onEnter, onDelete, onCopy }) {
   const t = tplOf(s.template);
   const spaceId = s.id || s._id;
+
+  let creatorUsername = "Ghost user";
+  try {
+    const fullUser = JSON.parse(localStorage.getItem("user"));
+    if (fullUser?.username) creatorUsername = fullUser.username;
+  } catch {
+  }
 
   return (
     <article className="dash-card glass">
       <div className="dash-thumb" style={{ "--a": t.from, "--b": t.to }}>
         <span aria-hidden="true">{t.icon}</span>
-        <em>{online == null ? "…" : online} online</em>
+        <span className="dash-tpl-badge">{t.name}</span>
+        <em>
+          <i className={online > 0 ? "dash-dot on" : "dash-dot"} aria-hidden="true" />
+          {online == null ? "…" : online} online
+        </em>
       </div>
+
       <div className="dash-card-body">
-        <h3>{s.name}</h3>
-        <p className="dash-card-meta">
-          <span>
-            {t.name} · {s.owner ? "Created by you" : "Joined"} · Code{" "}
-            <strong>{s.code}</strong>
-          </span>
+        <div className="dash-card-head">
+          <h3 title={s.name}>{s.name}</h3>
+          <p className="dash-card-author">
+            {s.owner ? (
+              <>
+                Created by <b>{creatorUsername}</b>
+              </>
+            ) : (
+              "Joined space"
+            )}
+          </p>
+        </div>
+
+        <div className="dash-code-row">
+          <div className="dash-code-group">
+            <span className="dash-code-label">CODE</span>
+            <strong className="dash-code-val">{s.code}</strong>
+          </div>
           <button
             type="button"
             className="dash-copy"
@@ -530,11 +553,12 @@ function SpaceCard({ s, online, onEnter, onDelete, onCopy }) {
           >
             Copy
           </button>
-        </p>
+        </div>
+
         <div className="dash-card-actions">
           <button
             type="button"
-            className="ms-btn ghost glass dash-sm"
+            className="ms-btn ghost glass dash-sm dash-enter"
             onClick={() => onEnter({ ...s, id: spaceId })}
           >
             Enter
@@ -554,6 +578,7 @@ function SpaceCard({ s, online, onEnter, onDelete, onCopy }) {
     </article>
   );
 }
+
 
 function Empty({ searching, tab }) {
   return (
@@ -784,6 +809,16 @@ export default function Dashboard() {
               My Spaces
             </button>
           </div>
+
+          {/* Question Maker button */}
+
+          <div className="question-button">
+            <button type="button" onClick={() => navigate('/questions')}>
+                Make questions
+            </button>
+          </div>
+
+
           <div className="dash-actions">
             <input
               className="dash-input search"

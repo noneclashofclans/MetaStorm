@@ -9,6 +9,8 @@ const mongoose = require('mongoose');
 
 const loginRoutes = require('./routes/userLogin');
 const spacesRoutes = require('./routes/spaces');
+const questionRoutes = require('./routes/questions'); 
+
 const Space = require('./models/Space');
 const { createPresence } = require('./presence');
 
@@ -16,11 +18,22 @@ const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 7000;
 
+
 const allowedOrigins = [
   'http://localhost:5173',
+  "http://127.0.0.1:5173",
   'https://meta-storm.vercel.app',
   process.env.CLIENT_URL,
 ].filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  })
+);
 
 const io = new Server(server, {
   cors: {
@@ -29,7 +42,6 @@ const io = new Server(server, {
   },
 });
 
-app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -39,9 +51,9 @@ app.get('/', (req, res) => {
 
 app.use('/api', loginRoutes);
 app.use('/api/spaces', spacesRoutes);
+app.use('/api/questions', questionRoutes);
 
-/* ---------- socket auth (optional, so the game socket keeps working) ---------- */
-// If the client sends a valid token, remember who it is. Chat and calls require it.
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (token && token !== 'null' && token !== 'undefined') {
@@ -50,7 +62,7 @@ io.use((socket, next) => {
       const key = decoded?.email || decoded?.guest_id;
       if (key) socket.data.userKey = String(key).trim().toLowerCase();
     } catch (err) {
-      // invalid token: stays anonymous
+    
     }
   }
   next();

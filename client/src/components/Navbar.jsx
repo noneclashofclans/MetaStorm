@@ -5,7 +5,7 @@ import "./Navbar.css";
 export default function Navbar({
   ctaHref = "/signin",
   ctaLabel = "Enter MetaStorm",
-  logoHref = "#top",
+  logoHref = "/",
 }) {
   const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);

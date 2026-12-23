@@ -4,12 +4,9 @@ import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
-import EventHall from './pages/Event_hall'
-import Classroom from './pages/Classroom'
-import OfficeLounge from './pages/OfficeLounge'
-import Forest from './pages/Forest'
 import AvatarSelect from './pages/AvatarSelect'
 import About from "./pages/About";
+import Questions from './pages/Questions'
 import { SpaceRedirect, SpaceRoom } from "./pages/SpacePage";
 
 const App = () => {
@@ -21,6 +18,7 @@ const App = () => {
       <Route path='/dashboard' element={<Dashboard />}></Route>
       <Route path='/avatar-select' element={<AvatarSelect />}></Route>
       <Route path="/about" element={<About />} />
+      <Route path='/questions' element={<Questions />} />
 
       {/* Actual Ones */}
       <Route path='/space/:id' element={<SpaceRedirect />}></Route>
