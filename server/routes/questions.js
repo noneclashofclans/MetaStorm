@@ -22,7 +22,7 @@ router.post('/generate', async (req, res) => {
         }`
 
         const response = await ai.models.generateContent({
-            model: "gemini-3.5-flash-lite",
+            model: "gemini-3.8-flash",
             contents: prompt,
             config: {
                 responseMimeType: "application/json",
@@ -33,8 +33,11 @@ router.post('/generate', async (req, res) => {
         return res.json({ questions });
     } catch (err) {
         console.error("Gemini error:", err);
-        return res.status(500).json({ message: "We are experiencing high demand. Pls try after some time." });
+        return res.status(500).json({
+            message: err.message || "Failed to generate questions.",
+        });
     }
+
 })
 
 module.exports = router;

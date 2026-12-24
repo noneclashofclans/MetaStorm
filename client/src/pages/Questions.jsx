@@ -275,7 +275,7 @@ export default function Questions() {
                   className="q-export-btn"
                   onClick={exportPDF}
                 >
-                  Export PDF
+                  Download PDF
                 </button>
               </div>
 
