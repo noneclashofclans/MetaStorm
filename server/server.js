@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const loginRoutes = require('./routes/userLogin');
 const spacesRoutes = require('./routes/spaces');
 const questionRoutes = require('./routes/questions'); 
+const internal_quiz_route = require('./routes/internalQuiz');
 
 const Space = require('./models/Space');
 const { createPresence } = require('./presence');
@@ -52,6 +53,7 @@ app.get('/', (req, res) => {
 app.use('/api', loginRoutes);
 app.use('/api/spaces', spacesRoutes);
 app.use('/api/questions', questionRoutes);
+app.use('/api', internal_quiz_route);
 
 
 io.use((socket, next) => {
