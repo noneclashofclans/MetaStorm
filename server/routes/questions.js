@@ -1,10 +1,27 @@
 const express = require("express");
 const { GoogleGenAI } = require("@google/genai");
+const jwt = require('jsonwebtoken');
 
 const router = express.Router();
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const JWT_KEY = process.env.JWT_SECRET_KEY;
 
-router.post('/generate', async (req, res) => {
+const requireAuth = (req, res, next) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+
+    if (!token) return res.status(401).json({"message" : "Sign in first"});
+
+    try{
+        req.user = jwt.verify(token, JWT_KEY);
+        next();
+    }
+    catch{
+        return res.status(401).json({ message: 'Invalid or expired token.' });
+    }
+}
+
+router.post('/generate', requireAuth, async (req, res) => {
     const { topic, count, difficulty } = req.body;
 
     if (!topic || !count || !difficulty) {
