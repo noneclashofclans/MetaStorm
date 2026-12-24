@@ -818,6 +818,13 @@ export default function Dashboard() {
             </button>
           </div>
 
+          {/* Attempt quiz button */}
+          <div className="quiz-button">
+            <button type="button" onClick={() => navigate('/attempt-quiz')}>
+                Attempt Quiz
+            </button>
+          </div>
+
 
           <div className="dash-actions">
             <input

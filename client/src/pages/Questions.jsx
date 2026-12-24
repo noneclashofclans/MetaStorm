@@ -74,6 +74,9 @@ export default function Questions() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [questions, setQuestions] = useState([]);
+  const [sharing, setSharing] = useState(false);
+  const [isCopied, setIsCopied] = useState(false);
+  const [shareCode, setShareCode] = useState("");
 
   useEffect(() => {
     try {
@@ -101,19 +104,26 @@ export default function Questions() {
 
     try {
       const token = localStorage.getItem("token");
-      const { data } = await axios.post(`${API}/questions/generate`,{ 
-        topic, count: questionCount, difficulty 
+      const { data } = await axios.post(
+        `${API}/questions/generate`,
+        {
+          topic,
+          count: questionCount,
+          difficulty,
         },
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        });
+        },
+      );
 
       setQuestions(Array.isArray(data.questions) ? data.questions : []);
     } catch (err) {
       setError(
-        err.response?.data?.message || err.message || "Failed to generate questions."
+        err.response?.data?.message ||
+          err.message ||
+          "Failed to generate questions.",
       );
     } finally {
       setLoading(false);
@@ -145,7 +155,7 @@ export default function Questions() {
     doc.text(
       `Prepared by: ${questionsMaker || "Guest"}   |   Difficulty: ${difficulty}   |   Total Questions: ${questions.length}`,
       margin,
-      y
+      y,
     );
     y += 10;
 
@@ -159,7 +169,7 @@ export default function Questions() {
       doc.setFontSize(12);
       const qLines = doc.splitTextToSize(
         `${index + 1}. ${item.question}`,
-        maxLineWidth
+        maxLineWidth,
       );
       doc.text(qLines, margin, y);
       y += qLines.length * 6 + 2;
@@ -171,7 +181,7 @@ export default function Questions() {
         const label = String.fromCharCode(65 + i);
         const optLines = doc.splitTextToSize(
           `${label}) ${opt}`,
-          maxLineWidth - 6
+          maxLineWidth - 6,
         );
         doc.text(optLines, margin + 6, y);
         y += optLines.length * 6;
@@ -187,10 +197,49 @@ export default function Questions() {
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
-    
+
     const fileName = `${topic.toLowerCase().replace(/\s+/g, "-")}-paper.pdf`;
     doc.save(fileName);
   };
+
+  const share_in_space = async () => {
+    if (sharing || questions.length === 0) return;
+
+    setSharing(true);
+    setError("");
+    setIsCopied(false);
+
+    try {
+      const token = localStorage.getItem("token");
+      const { data } = await axios.post(
+        `${API}/questions/share`,
+        { topic, difficulty, questions },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      setShareCode(data.code);
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Failed to generate share code.",
+      );
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const copy_code = async () => {
+    if (!shareCode) return;
+    await navigator.clipboard.writeText(shareCode);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+
 
   return (
     <div className="ms">
@@ -270,14 +319,35 @@ export default function Questions() {
             <div className="q-results">
               <div className="q-results-head">
                 <h2>Generated Questions ({questions.length})</h2>
-                <button
-                  type="button"
-                  className="q-export-btn"
-                  onClick={exportPDF}
-                >
-                  Download PDF
-                </button>
+                <div className="q-actions">
+                  <button
+                    type="button"
+                    className="q-share-btn"
+                    onClick={share_in_space}
+                    disabled={sharing}
+                  >
+                    {sharing ? "Sharing…" : "Share in a Space"}
+                  </button>
+                  <button
+                    type="button"
+                    className="q-export-btn"
+                    onClick={exportPDF}
+                  >
+                    Download Paper
+                  </button>
+                </div>
               </div>
+
+              {shareCode && (
+                <div className="q-share-code">
+                  <span>
+                    Quiz Code: <strong>{shareCode}</strong>
+                  </span>
+                  <button type="button" onClick={copy_code}>
+                    {isCopied ? "Copied!" : "Copy"}
+                  </button>
+                </div>
+              )}
 
               <ol className="q-list">
                 {questions.map((item, idx) => (
@@ -286,7 +356,7 @@ export default function Questions() {
                     <ul className="q-options">
                       {item.options?.map((opt, i) => (
                         <li key={i}>
-                          {String.fromCharCode(65 + i)}) {opt}
+                          {String.fromCharCode(65 + i)} {opt}
                         </li>
                       ))}
                     </ul>
