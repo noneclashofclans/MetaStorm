@@ -4,12 +4,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
-import { spacePath } from "../utils/spaceMaps";
+import { useProximityQuiz, QuizMarkers, QuizHud } from "../components/ProximityQuiz";
 
 const MIN_DIST = 5;
 const MAX_DIST = 170;
 
-/* ---------- 2000s Y2K design tokens (matching SpaceComms, Forest & Classroom) ---------- */
 const y2k = {
   font: "Tahoma, Verdana, Geneva, sans-serif",
   display: '"Trebuchet MS", Tahoma, Verdana, sans-serif',
@@ -66,16 +65,16 @@ const VIEWS = {
 };
 
 const LABELS = [
-  { t: "Stage", p: [0, 1.6, -11.4] },
+  { t: "Stage", p: [0, 1.6, -11.4], quiz: true },
   { t: "LED Screen", p: [0, 7.2, -15.4] },
   { t: "Podium", p: [-4.2, 2.6, -12.3] },
   { t: "Speakers", p: [8.8, 4.4, -13.2] },
-  { t: "Audience Seating", p: [0, 2.0, -2.5] },
-  { t: "Networking Tables", p: [-13.5, 2.0, -4.5] },
-  { t: "Networking Tables", p: [13.5, 2.0, -4.5] },
-  { t: "Catering & Buffet", p: [-17.8, 3.2, 4.5] },
-  { t: "Bar Lounge", p: [-11.5, 2.8, 13.8] },
-  { t: "Registration", p: [6.8, 2.6, 14.0] },
+  { t: "Audience Seating", p: [0, 2.0, -2.5], quiz: true },
+  { t: "Networking Tables", p: [-13.5, 2.0, -4.5], quiz: true },
+  { t: "Networking Tables", p: [13.5, 2.0, -4.5], quiz: true },
+  { t: "Catering & Buffet", p: [-17.8, 3.2, 4.5], quiz: true },
+  { t: "Bar Lounge", p: [-11.5, 2.8, 13.8], quiz: true },
+  { t: "Registration", p: [6.8, 2.6, 14.0], quiz: true },
   { t: "Entrance", p: [0, 5.2, 16.5] },
   { t: "Men's Washroom", p: [15.5, 3.3, 12.2] },
   { t: "Women's Washroom", p: [15.5, 3.3, 4.2] },
@@ -708,26 +707,57 @@ function WashroomSection() {
   );
 }
 
-function Label({ t, p }) {
+function Label({ t, p, canAdd, onAdd }) {
   return (
-    <Html position={p} center distanceFactor={22} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+    <Html
+      position={p}
+      center
+      distanceFactor={22}
+      zIndexRange={[10, 0]}
+      style={{ pointerEvents: canAdd ? "auto" : "none" }}
+    >
       <div
         style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 4,
           background: "#ffffe1",
           color: "#000",
-          padding: "2px 8px",
+          padding: canAdd ? "2px 4px 2px 8px" : "2px 8px",
           borderRadius: 0,
           fontSize: 11,
           fontWeight: 700,
           border: "1px solid #000",
           whiteSpace: "nowrap",
-          pointerEvents: "none",
           userSelect: "none",
           fontFamily: y2k.font,
           boxShadow: "2px 2px 0 rgba(0,0,0,0.45)",
         }}
       >
-        {t}
+        <span>{t}</span>
+        {canAdd && (
+          <button
+            type="button"
+            title={`Add quiz at ${t}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdd({ t, p });
+            }}
+            style={{
+              background: "#4a9fe8",
+              color: "#fff",
+              border: "1px solid #0f4a8a",
+              borderRadius: 3,
+              padding: "0 4px",
+              fontSize: 11,
+              fontWeight: 700,
+              lineHeight: "14px",
+              cursor: "pointer",
+            }}
+          >
+            ➕
+          </button>
+        )}
       </div>
     </Html>
   );
@@ -1199,7 +1229,7 @@ const FAIRY = [
   { start: [-15, 7.7, 3.5], end: [-5, 7.7, 10.5] }, { start: [-5, 7.7, 10.5], end: [5, 7.7, 3.5] }, { start: [5, 7.7, 3.5], end: [15, 7.7, 10.5] },
 ];
 
-function Hall({ showLabels }) {
+function Hall({ showLabels, isAdmin, onAddSpot }) {
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -1319,7 +1349,15 @@ function Hall({ showLabels }) {
       <Box p={[-10.2, 5.8, -15.45]} s={[2.2, 4.4, 0.05]} c="#ffa24a" e="#ffa24a" ei={0.3} />
       <Box p={[10.2, 5.8, -15.45]} s={[2.2, 4.4, 0.05]} c="#12b8c4" e="#12b8c4" ei={0.3} />
 
-      {showLabels && LABELS.map((l) => <Label key={l.t + l.p.join(",")} {...l} />)}
+      {showLabels &&
+        LABELS.map((l) => (
+          <Label
+            key={l.t + l.p.join(",")}
+            {...l}
+            canAdd={Boolean(isAdmin && l.quiz)}
+            onAdd={onAddSpot}
+          />
+        ))}
     </group>
   );
 }
@@ -1413,6 +1451,121 @@ export default function EventHall({ space }) {
   const [activeView, setActiveView] = useState("overview");
   const [walk, setWalk] = useState(Boolean(space));
 
+  const spaceKey = space?._id || space?.id || space?.code || "default";
+  const storageKey = `metastorm_quiz_results_${spaceKey}`;
+
+  const playerRef = useRef({ x: 0, z: 12 });
+  const quiz = useProximityQuiz(space?._id || space?.id || space?.code, playerRef, walk);
+
+  const emptyForm = { question: "", options: ["", "", "", ""], correct: 0, correctText: "" };
+  const [addSpot, setAddSpot] = useState(null);
+  const [spotForm, setSpotForm] = useState(emptyForm);
+  const [spotMsg, setSpotMsg] = useState("");
+
+  const [results, setResults] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? JSON.parse(saved) : { score: 0, total: 0, history: [], ended: false };
+    } catch {
+      return { score: 0, total: 0, history: [], ended: false };
+    }
+  });
+  const [showResults, setShowResults] = useState(false);
+
+  const totalTeacherQuestions = Array.isArray(quiz.zones) ? quiz.zones.length : 0;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(results));
+    } catch {}
+  }, [results, storageKey]);
+
+  const recordAnswer = (zone, selectedIdx, serverCorrect) => {
+    if (results.ended) return;
+    const qId = zone._id || zone.id || zone.question;
+    if (results.history.some((h) => h.id === qId)) return;
+
+    const correctIdx = typeof zone.correct === "number"
+      ? zone.correct
+      : zone.options?.findIndex(
+          (o) => o.trim().toLowerCase() === String(zone.correctAnswer || "").trim().toLowerCase()
+        );
+
+    const isCorrect = typeof serverCorrect === "boolean" ? serverCorrect : selectedIdx === correctIdx;
+    setResults((prev) => ({
+      ...prev,
+      score: prev.score + (isCorrect ? 1 : 0),
+      total: prev.total + 1,
+      history: [
+        ...prev.history,
+        {
+          id: qId,
+          question: zone.question,
+          selected: zone.options?.[selectedIdx] ?? String(selectedIdx + 1),
+          correct: correctIdx >= 0 ? zone.options?.[correctIdx] : (isCorrect ? zone.options?.[selectedIdx] : "—"),
+          isCorrect,
+        },
+      ],
+    }));
+  };
+
+  const handleEndQuiz = () => {
+    setResults((prev) => ({ ...prev, ended: true }));
+    setShowResults(true);
+  };
+
+  const resetResults = () => {
+    setResults({ score: 0, total: 0, history: [], ended: false });
+    setShowResults(false);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {}
+  };
+
+  const saveSpotQuiz = async () => {
+    if (!addSpot) return;
+    const trimmedOptions = spotForm.options.map((o) => o.trim());
+    if (!spotForm.question.trim() || trimmedOptions.some((o) => !o)) {
+      return setSpotMsg("Fill the question and all 4 options.");
+    }
+
+    let resolvedCorrect = spotForm.correct;
+    const rawCorrect = spotForm.correctText.trim();
+    if (rawCorrect) {
+      const num = Number(rawCorrect);
+      if (Number.isInteger(num) && num >= 1 && num <= 4) {
+        resolvedCorrect = num - 1;
+      } else {
+        const matchIdx = trimmedOptions.findIndex(
+          (o) => o.toLowerCase() === rawCorrect.toLowerCase()
+        );
+        if (matchIdx === -1) {
+          return setSpotMsg("Correct option must match one of the 4 options or be 1–4.");
+        }
+        resolvedCorrect = matchIdx;
+      }
+    }
+
+    try {
+      await quiz.add({
+        question: spotForm.question.trim(),
+        options: trimmedOptions,
+        correct: resolvedCorrect,
+        correctAnswer: trimmedOptions[resolvedCorrect],
+        x: addSpot.p[0],
+        z: addSpot.p[2],
+      });
+      setSpotForm(emptyForm);
+      setSpotMsg("Quiz placed ✔");
+      setTimeout(() => {
+        setAddSpot(null);
+        setSpotMsg("");
+      }, 600);
+    } catch (e) {
+      setSpotMsg(e.message);
+    }
+  };
+
   const exitSpace = () => navigate("/dashboard");
 
   const handleGo = (view) => {
@@ -1437,6 +1590,9 @@ export default function EventHall({ space }) {
     }
   };
 
+  const denominator = totalTeacherQuestions > 0 ? totalTeacherQuestions : results.total;
+  const pct = denominator > 0 ? Math.round((results.score / denominator) * 100) : 0;
+
   return (
     <div style={{ position: "relative", width: "100%", height: "100vh", background: night ? "#050b1c" : "#8ecbff", overflow: "hidden", touchAction: "none", transition: "background .6s" }}>
       <Canvas shadows dpr={[1, 2]} style={{ width: "100%", height: "100%", display: "block", cursor: walk ? "default" : "grab" }} camera={{ position: VIEWS.overview.pos, fov: 50, near: 0.1, far: 600 }}>
@@ -1447,7 +1603,15 @@ export default function EventHall({ space }) {
           <DayNight night={night} mix={mix} />
           <Spot from={[-7, 7.6, -6]} to={[-2.5, 1, -13]} day={50} night={180} />
           <Spot from={[7, 7.6, -6]} to={[2.5, 1, -13]} color="#bfe3ff" day={50} night={180} />
-          <Hall showLabels={labels} />
+          <Hall
+            showLabels={labels}
+            isAdmin={quiz.isAdmin}
+            onAddSpot={(spot) => {
+              setSpotMsg("");
+              setSpotForm(emptyForm);
+              setAddSpot(spot);
+            }}
+          />
           <Outside />
           <Clouds />
           <SkyBodies />
@@ -1460,6 +1624,7 @@ export default function EventHall({ space }) {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+        <QuizMarkers zones={quiz.zones} />
 
         <AvatarController
           enabled={walk}
@@ -1469,10 +1634,161 @@ export default function EventHall({ space }) {
           speed={10}
           bounds={{ minX: -120, maxX: 120, minZ: -110, maxZ: 140 }}
           isBlocked={isBlockedEventHall}
+          onMove={(x, z) => { playerRef.current = { x, z }; }}
         />
       </Canvas>
 
-      {/* Top Left Title Window */}
+      <div
+        style={{
+          position: "absolute",
+          top: 116,
+          right: 14,
+          zIndex: 35,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "flex-end",
+          gap: 8,
+          maxWidth: "min(320px, calc(100vw - 28px))",
+          boxSizing: "border-box",
+          pointerEvents: "auto",
+        }}
+      >
+        <div
+          style={{
+            ...panelStyle,
+            padding: "6px 10px",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+            justifyContent: "flex-end",
+            boxSizing: "border-box",
+          }}
+        >
+          <span style={{ fontWeight: 700, fontSize: 12 }}>
+            Score: {results.score}/{denominator}
+          </span>
+          <button style={gelBtn(showResults)} onClick={() => setShowResults((s) => !s)}>
+            {showResults ? "Hide Results" : "Results"}
+          </button>
+          {!results.ended && (
+            <button style={gelBtn(false, true)} onClick={handleEndQuiz}>
+              End Quiz
+            </button>
+          )}
+        </div>
+
+        {!results.ended && <QuizHud quiz={quiz} onAnswer={recordAnswer} />}
+
+        {showResults && (
+          <div
+            style={{
+              ...panelStyle,
+              width: 280,
+              maxWidth: "100%",
+              maxHeight: 280,
+              overflowY: "auto",
+              padding: 12,
+              display: "grid",
+              gap: 6,
+              boxSizing: "border-box",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong>{results.ended ? "Final Quiz Score" : "Quiz Progress"}</strong>
+              <button style={gelBtn(false, true)} onClick={resetResults}>Reset</button>
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>
+              {results.score} / {denominator} ({pct}%)
+            </div>
+            <div style={{ fontSize: 11, color: y2k.inkSoft }}>
+              Attempted: {results.total} of {denominator} questions set by teacher
+            </div>
+            {results.history.length === 0 ? (
+              <div style={{ fontSize: 12, color: y2k.inkSoft }}>
+                No questions attempted yet.
+              </div>
+            ) : (
+              results.history.map((h, i) => (
+                <div
+                  key={h.id}
+                  style={{
+                    borderTop: "1px solid rgba(15,74,138,0.2)",
+                    paddingTop: 5,
+                    fontSize: 11,
+                  }}
+                >
+                  <div style={{ fontWeight: 700 }}>
+                    {i + 1}. {h.question} {h.isCorrect ? "✅" : "❌"}
+                  </div>
+                  <div>Your answer: {h.selected}</div>
+                  {!h.isCorrect && <div>Correct: {h.correct}</div>}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {addSpot && (
+        <div
+          onKeyDown={(e) => e.stopPropagation()}
+          onKeyUp={(e) => e.stopPropagation()}
+          style={{
+            ...panelStyle,
+            position: "absolute",
+            top: 90,
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: 310,
+            padding: 12,
+            zIndex: 40,
+            display: "grid",
+            gap: 6,
+            pointerEvents: "auto",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong>Add quiz at {addSpot.t}</strong>
+            <button style={gelBtn(false, true)} onClick={() => setAddSpot(null)}>✕</button>
+          </div>
+          <input
+            placeholder="Question"
+            value={spotForm.question}
+            onChange={(e) => setSpotForm({ ...spotForm, question: e.target.value })}
+          />
+          {spotForm.options.map((o, i) => (
+            <label key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="radio"
+                checked={spotForm.correct === i}
+                onChange={() => setSpotForm({ ...spotForm, correct: i, correctText: o })}
+              />
+              <input
+                style={{ flex: 1 }}
+                placeholder={`Option ${i + 1}`}
+                value={o}
+                onChange={(e) => {
+                  const nextOptions = spotForm.options.map((old, j) => (j === i ? e.target.value : old));
+                  setSpotForm({
+                    ...spotForm,
+                    options: nextOptions,
+                    correctText: spotForm.correct === i ? e.target.value : spotForm.correctText,
+                  });
+                }}
+              />
+            </label>
+          ))}
+          <input
+            placeholder="Correct option (exact text or 1-4)"
+            value={spotForm.correctText}
+            onChange={(e) => setSpotForm({ ...spotForm, correctText: e.target.value })}
+          />
+          <button style={gelBtn(true)} onClick={saveSpotQuiz}>Place quiz here</button>
+          {spotMsg && <span>{spotMsg}</span>}
+        </div>
+      )}
+
       <div
         style={{
           ...panelStyle,
@@ -1507,7 +1823,6 @@ export default function EventHall({ space }) {
         </div>
       </div>
 
-      {/* Top Right Controls */}
       <div
         style={{
           position: "absolute",
@@ -1534,7 +1849,6 @@ export default function EventHall({ space }) {
         </div>
       </div>
 
-      {/* Bottom Camera & Labels Dock */}
       <div
         style={{
           ...panelStyle,

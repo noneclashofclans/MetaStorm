@@ -400,9 +400,13 @@ export function AvatarController({ enabled = true, roomId, ...options }) {
         posRef.current = payload.pos;
         headingRef.current = payload.heading;
         socketRef.current?.emit("player-move", { roomId, ...payload });
+        optsRef.current.onMove?.(payload.pos.x, payload.pos.z); // for proximity quiz
       },
     });
     playerRef.current = player;
+    // report the starting spot, before the first step
+    optsRef.current.onMove?.(start.x, start.z);
+
     return () => {
       player.dispose();
       playerRef.current = null;

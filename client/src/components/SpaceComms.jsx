@@ -11,8 +11,6 @@ try {
 } catch {
 }
 
-/* ---------- connection, chat and call logic ---------- */
-
 function useSpaceComms(roomId, name) {
   const apiRef = useRef({});
   const [me, setMe] = useState(null);
@@ -20,7 +18,7 @@ function useSpaceComms(roomId, name) {
   const [messages, setMessages] = useState([]);
   const [inCall, setInCall] = useState(false);
   const [localStream, setLocalStream] = useState(null);
-  const [remotes, setRemotes] = useState({}); // peerId -> { name, stream }
+  const [remotes, setRemotes] = useState({});
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [note, setNote] = useState("");
@@ -28,8 +26,12 @@ function useSpaceComms(roomId, name) {
   useEffect(() => {
     const socket = io(SOCKET_URL, {
       auth: { token: localStorage.getItem("token") },
+      transports: ["websocket", "polling"],
+      withCredentials: true,
+      reconnection: true,
+      reconnectionAttempts: 8,
     });
-    const peers = {}; // peerId -> { pc, pending: [] }
+    const peers = {};
     let local = null;
     let active = false;
 
@@ -51,7 +53,6 @@ function useSpaceComms(roomId, name) {
       if (local) {
         local.getTracks().forEach((t) => pc.addTrack(t, local));
       } else {
-        // no mic or camera: still receive everyone else
         pc.addTransceiver("audio", { direction: "recvonly" });
         pc.addTransceiver("video", { direction: "recvonly" });
       }
@@ -114,6 +115,9 @@ function useSpaceComms(roomId, name) {
             setNote("No mic or camera access. You can watch and listen only.");
           }
         }
+        finally{
+          setNote("");
+        }
       }
 
       local = stream;
@@ -133,14 +137,19 @@ function useSpaceComms(roomId, name) {
       setter(next);
     };
 
-    /* ----- socket events ----- */
-    socket.on("connect", () => socket.emit("comm-join", { roomId, name }));
-    socket.on("connect_error", () => setError("Can't reach the chat server."));
+    socket.on("connect", () => {
+      setError("");
+      socket.emit("comm-join", { roomId, name });
+    });
+    socket.on("connect_error", (err) => {
+      setError(err?.message ? `Can't reach chat server: ${err.message}` : "Can't reach the chat server.");
+    });
     socket.on("comm-error", (msg) => setError(msg));
     socket.on("comm-ready", ({ id, history }) => {
       setMe(id);
       setError("");
       setMessages(history || []);
+      if (active) socket.emit("call-join");
     });
     socket.on("chat-message", (m) => setMessages((prev) => [...prev.slice(-99), m]));
 
@@ -148,14 +157,12 @@ function useSpaceComms(roomId, name) {
       setNote(`The call is full (max ${max}).`);
       leaveCall();
     });
-    // I just joined: offer to everyone already in the call
     socket.on("call-peers", (list) => {
       list.forEach((p) => {
         setRemotes((r) => ({ ...r, [p.id]: { name: p.name, stream: r[p.id]?.stream || null } }));
         makePeer(p.id, true);
       });
     });
-    // someone joined after me: they will send me an offer
     socket.on("call-peer-joined", ({ id, name: peerName }) => {
       setRemotes((r) => ({ ...r, [id]: { name: peerName, stream: r[id]?.stream || null } }));
     });
@@ -179,7 +186,6 @@ function useSpaceComms(roomId, name) {
           else peer.pending.push(data.candidate);
         }
       } catch {
-        /* a bad signal should not break the call */
       }
     });
 
@@ -209,8 +215,6 @@ function useSpaceComms(roomId, name) {
   };
 }
 
-/* ---------- UI (2000s Y2K gel theme) ---------- */
-
 const y2k = {
   font: "Tahoma, Verdana, Geneva, sans-serif",
   display: '"Trebuchet MS", Tahoma, Verdana, sans-serif',
@@ -235,7 +239,7 @@ const panelStyle = {
 };
 
 const gelBtn = (on, danger, disabled = false) => ({
-  padding: "5px 12px",
+  padding: "5px 10px",
   border: `1px solid ${danger ? "#a82a14" : on ? "#a85500" : y2k.border}`,
   borderRadius: 6,
   background: danger ? y2k.redGel : on ? y2k.orangeGel : y2k.blueGel,
@@ -251,6 +255,7 @@ const gelBtn = (on, danger, disabled = false) => ({
   cursor: disabled ? "not-allowed" : "pointer",
   opacity: disabled ? 0.55 : 1,
   filter: disabled ? "grayscale(.6)" : undefined,
+  whiteSpace: "nowrap",
 });
 
 function Tile({ stream, name, muted = false, mirror = false }) {
@@ -324,13 +329,14 @@ function Tile({ stream, name, muted = false, mirror = false }) {
     </div>
   );
 }
+
 export default function SpaceComms({ roomId }) {
   const navigate = useNavigate();
   const location = useLocation();
   const name = localStorage.getItem("displayName") || "Guest";
   const c = useSpaceComms(roomId, name);
 
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(0);
   const inputRef = useRef(null);
@@ -341,13 +347,11 @@ export default function SpaceComms({ roomId }) {
       state: { next: location.pathname + location.search },
     });
 
-  // while the panel is open, everything counts as read
   useEffect(() => {
     if (open) setSeen(c.messages.length);
     endRef.current?.scrollIntoView({ block: "end" });
   }, [open, c.messages]);
 
-  // Enter jumps into the chat box, Escape returns to the game
   useEffect(() => {
     const onKey = (e) => {
       const t = e.target;
@@ -376,11 +380,10 @@ export default function SpaceComms({ roomId }) {
 
   return (
     <>
-      {/* ---- video call toolbar ---- */}
       <div
         style={{
           position: "fixed",
-          top: 72,
+          top: 64,
           right: 14,
           zIndex: 60,
           display: "flex",
@@ -393,7 +396,7 @@ export default function SpaceComms({ roomId }) {
           style={{
             ...panelStyle,
             display: "flex",
-            gap: 6,
+            gap: 5,
             padding: 5,
             borderRadius: 6,
           }}
@@ -403,11 +406,7 @@ export default function SpaceComms({ roomId }) {
           </button>
 
           {!c.inCall ? (
-            <button
-              style={gelBtn(true, false, !c.me)}
-              onClick={c.joinCall}
-              disabled={!c.me}
-            >
+            <button style={gelBtn(true, false, false)} onClick={c.joinCall}>
               📹 Join call
             </button>
           ) : (
@@ -433,7 +432,6 @@ export default function SpaceComms({ roomId }) {
           )}
         </div>
 
-        {/* Classic yellow tooltip note */}
         {c.note && (
           <div
             style={{
@@ -470,7 +468,6 @@ export default function SpaceComms({ roomId }) {
         )}
       </div>
 
-      {/* ---- chat window ---- */}
       <div
         style={{
           ...panelStyle,
@@ -478,24 +475,23 @@ export default function SpaceComms({ roomId }) {
           left: 14,
           bottom: 14,
           zIndex: 60,
-          width: 300,
+          width: open ? 280 : 180,
           overflow: "hidden",
         }}
       >
-        {/* Window title bar */}
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           style={{
             width: "100%",
-            padding: "7px 12px",
+            padding: "6px 10px",
             border: 0,
             borderBottom: open ? `1px solid ${y2k.border}` : 0,
             background: y2k.titlebar,
             color: "#fff",
             textShadow: "0 -1px 0 rgba(0,40,90,.7)",
             boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)",
-            font: `700 13px ${y2k.display}`,
+            font: `700 12px ${y2k.display}`,
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -523,9 +519,9 @@ export default function SpaceComms({ roomId }) {
               style={{
                 display: "inline-grid",
                 placeItems: "center",
-                width: 20,
-                height: 18,
-                fontSize: 11,
+                width: 18,
+                height: 16,
+                fontSize: 10,
                 border: `1px solid ${y2k.border}`,
                 borderRadius: 3,
                 background: y2k.blueGel,
@@ -539,10 +535,9 @@ export default function SpaceComms({ roomId }) {
 
         {open && (
           <>
-            {/* Message log: classic white inset box */}
             <div
               style={{
-                height: 220,
+                height: 190,
                 overflowY: "auto",
                 margin: 8,
                 padding: "6px 8px",
