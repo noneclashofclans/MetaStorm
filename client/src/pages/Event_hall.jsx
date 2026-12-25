@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
-import { useProximityQuiz, QuizMarkers, QuizHud } from "../components/ProximityQuiz";
+import { useProximityQuiz, QuizMarkers, QuizHud, ResultScreenshot } from "../components/ProximityQuiz";
 
 const MIN_DIST = 5;
 const MAX_DIST = 170;
@@ -72,7 +72,7 @@ const LABELS = [
   { t: "Audience Seating", p: [0, 2.0, -2.5], quiz: true },
   { t: "Networking Tables", p: [-13.5, 2.0, -4.5], quiz: true },
   { t: "Networking Tables", p: [13.5, 2.0, -4.5], quiz: true },
-  { t: "Catering & Buffet", p: [-17.8, 3.2, 4.5], quiz: true },
+  { t: "Catering & Buffet", p: [-17.8, 3.2, 4.5] },
   { t: "Bar Lounge", p: [-11.5, 2.8, 13.8], quiz: true },
   { t: "Registration", p: [6.8, 2.6, 14.0], quiz: true },
   { t: "Entrance", p: [0, 5.2, 16.5] },
@@ -1442,6 +1442,22 @@ const VIEW_BUTTONS = [
   ["city", "City"],
 ];
 
+// Keeps the current question while you stand near it; otherwise picks an unanswered one first,
+// so an old question at the same label can't hide a new one.
+function useNearQuestion(quiz, zones, results) {
+  const [nearId, setNearId] = useState(null);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const p = quiz.playerRef.current;
+      const inRange = quiz.walking ? zones.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) <= 3) : [];
+      const fresh = inRange.find((q) => !results.history.some((h) => h.id === q._id));
+      setNearId((current) => (inRange.some((q) => q._id === current) ? current : fresh?._id ?? null));
+    }, 200);
+    return () => clearInterval(t);
+  }, [quiz, zones, results]);
+  return zones.find((q) => q._id === nearId);
+}
+
 export default function EventHall({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
@@ -1452,7 +1468,16 @@ export default function EventHall({ space }) {
   const [walk, setWalk] = useState(Boolean(space));
 
   const spaceKey = space?._id || space?.id || space?.code || "default";
-  const storageKey = `metastorm_quiz_results_${spaceKey}`;
+  const userId = (() => {
+  try {
+    const part = localStorage.getItem("token").split(".")[1];
+    const p = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return p.id || p._id || p.userId || p.sub || "guest";
+  } catch {
+    return "guest";
+  }
+})();
+const storageKey = `metastorm_quiz_results_${spaceKey}_${userId}`;
 
   const playerRef = useRef({ x: 0, z: 12 });
   const quiz = useProximityQuiz(space?._id || space?.id || space?.code, playerRef, walk);
@@ -1472,7 +1497,23 @@ export default function EventHall({ space }) {
   });
   const [showResults, setShowResults] = useState(false);
 
-  const totalTeacherQuestions = Array.isArray(quiz.zones) ? quiz.zones.length : 0;
+  // A "round" is every question not closed by an earlier End Quiz / Reset.
+  const zones = quiz.zones || [];
+  const doneIds = results.done || [];
+  const roundZones = zones.filter((q) => !doneIds.includes(q._id));
+  const totalTeacherQuestions = results.ended ? results.size || 0 : roundZones.length;
+
+  const found = useNearQuestion(quiz, roundZones, results);
+
+  // A new question placed after the quiz ended starts a fresh round.
+  useEffect(() => {
+    if (!results.ended) return;
+    const seen = results.seen || results.history.map((h) => h.id);
+    if ((quiz.zones || []).some((q) => !seen.includes(q._id))) {
+      setResults({ score: 0, total: 0, history: [], ended: false, done: seen });
+      setShowResults(false);
+    }
+  }, [quiz.zones, results]);
 
   useEffect(() => {
     try {
@@ -1510,16 +1551,20 @@ export default function EventHall({ space }) {
   };
 
   const handleEndQuiz = () => {
-    setResults((prev) => ({ ...prev, ended: true }));
+    setResults((prev) => ({
+      ...prev,
+      ended: true,
+      seen: zones.map((q) => q._id),
+      size: roundZones.length,
+    }));
     setShowResults(true);
   };
 
   const resetResults = () => {
-    setResults({ score: 0, total: 0, history: [], ended: false });
+    // stays ended, so circles stay hidden and nothing can be retried
+    const ids = zones.map((q) => q._id);
+    setResults({ score: 0, total: 0, history: [], ended: true, cleared: true, seen: ids, done: ids, size: 0 });
     setShowResults(false);
-    try {
-      localStorage.removeItem(storageKey);
-    } catch {}
   };
 
   const saveSpotQuiz = async () => {
@@ -1624,7 +1669,7 @@ export default function EventHall({ space }) {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
-        <QuizMarkers zones={quiz.zones} />
+        <QuizMarkers zones={roundZones} results={results} />
 
         <AvatarController
           enabled={walk}
@@ -1638,33 +1683,8 @@ export default function EventHall({ space }) {
         />
       </Canvas>
 
-      <div
-        style={{
-          position: "absolute",
-          top: 116,
-          right: 14,
-          zIndex: 35,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          gap: 8,
-          maxWidth: "min(320px, calc(100vw - 28px))",
-          boxSizing: "border-box",
-          pointerEvents: "auto",
-        }}
-      >
-        <div
-          style={{
-            ...panelStyle,
-            padding: "6px 10px",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            flexWrap: "wrap",
-            justifyContent: "flex-end",
-            boxSizing: "border-box",
-          }}
-        >
+      <div style={{ position: "absolute", top: 116, right: 14, zIndex: 35, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, maxWidth: "min(320px, calc(100vw - 28px))", boxSizing: "border-box", pointerEvents: "auto" }}>
+        <div style={{ ...panelStyle, padding: "6px 10px", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", boxSizing: "border-box" }}>
           <span style={{ fontWeight: 700, fontSize: 12 }}>
             Score: {results.score}/{denominator}
           </span>
@@ -1678,22 +1698,18 @@ export default function EventHall({ space }) {
           )}
         </div>
 
-        {!results.ended && <QuizHud quiz={quiz} onAnswer={recordAnswer} />}
+        {/* always mounted so the admin can add questions after ending */}
+        <QuizHud
+          quiz={{
+            ...quiz,
+            near: results.ended ? undefined : found,
+          }}
+          onAnswer={recordAnswer}
+          results={results}
+        />
 
         {showResults && (
-          <div
-            style={{
-              ...panelStyle,
-              width: 280,
-              maxWidth: "100%",
-              maxHeight: 280,
-              overflowY: "auto",
-              padding: 12,
-              display: "grid",
-              gap: 6,
-              boxSizing: "border-box",
-            }}
-          >
+          <div style={{ ...panelStyle, width: 280, maxWidth: "100%", maxHeight: 280, overflowY: "auto", padding: 12, display: "grid", gap: 6, boxSizing: "border-box" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong>{results.ended ? "Final Quiz Score" : "Quiz Progress"}</strong>
               <button style={gelBtn(false, true)} onClick={resetResults}>Reset</button>
@@ -1701,6 +1717,7 @@ export default function EventHall({ space }) {
             <div style={{ fontSize: 13, fontWeight: 700 }}>
               {results.score} / {denominator} ({pct}%)
             </div>
+            <ResultScreenshot results={results} total={denominator} />
             <div style={{ fontSize: 11, color: y2k.inkSoft }}>
               Attempted: {results.total} of {denominator} questions set by teacher
             </div>
@@ -1710,14 +1727,7 @@ export default function EventHall({ space }) {
               </div>
             ) : (
               results.history.map((h, i) => (
-                <div
-                  key={h.id}
-                  style={{
-                    borderTop: "1px solid rgba(15,74,138,0.2)",
-                    paddingTop: 5,
-                    fontSize: 11,
-                  }}
-                >
+                <div key={h.id} style={{ borderTop: "1px solid rgba(15,74,138,0.2)", paddingTop: 5, fontSize: 11 }}>
                   <div style={{ fontWeight: 700 }}>
                     {i + 1}. {h.question} {h.isCorrect ? "✅" : "❌"}
                   </div>
@@ -1734,19 +1744,7 @@ export default function EventHall({ space }) {
         <div
           onKeyDown={(e) => e.stopPropagation()}
           onKeyUp={(e) => e.stopPropagation()}
-          style={{
-            ...panelStyle,
-            position: "absolute",
-            top: 90,
-            left: "50%",
-            transform: "translateX(-50%)",
-            width: 310,
-            padding: 12,
-            zIndex: 40,
-            display: "grid",
-            gap: 6,
-            pointerEvents: "auto",
-          }}
+          style={{ ...panelStyle, position: "absolute", top: 90, left: "50%", transform: "translateX(-50%)", width: 310, padding: 12, zIndex: 40, display: "grid", gap: 6, pointerEvents: "auto" }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong>Add quiz at {addSpot.t}</strong>
@@ -1789,31 +1787,8 @@ export default function EventHall({ space }) {
         </div>
       )}
 
-      <div
-        style={{
-          ...panelStyle,
-          position: "absolute",
-          top: 14,
-          left: 14,
-          overflow: "hidden",
-          maxWidth: "calc(100% - 260px)",
-          pointerEvents: "none",
-          userSelect: "none",
-        }}
-      >
-        <div
-          style={{
-            padding: "5px 12px",
-            background: y2k.titlebar,
-            borderBottom: `1px solid ${y2k.border}`,
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)",
-            color: "#fff",
-            textShadow: "0 -1px 0 rgba(0,40,90,.7)",
-            fontFamily: y2k.display,
-            fontWeight: 700,
-            fontSize: 14,
-          }}
-        >
+      <div style={{ ...panelStyle, position: "absolute", top: 14, left: 14, overflow: "hidden", maxWidth: "calc(100% - 260px)", pointerEvents: "none", userSelect: "none" }}>
+        <div style={{ padding: "5px 12px", background: y2k.titlebar, borderBottom: `1px solid ${y2k.border}`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)", color: "#fff", textShadow: "0 -1px 0 rgba(0,40,90,.7)", fontFamily: y2k.display, fontWeight: 700, fontSize: 14 }}>
           Grand Event &amp; Conference Hall
         </div>
         <div style={{ padding: "6px 12px", fontSize: 12, color: y2k.inkSoft }}>
@@ -1823,49 +1798,17 @@ export default function EventHall({ space }) {
         </div>
       </div>
 
-      <div
-        style={{
-          position: "absolute",
-          top: 14,
-          right: 14,
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-        }}
-      >
-        <div
-          role="group"
-          aria-label="Time of day"
-          style={{ ...panelStyle, display: "flex", gap: 5, padding: 5, borderRadius: 6 }}
-        >
+      <div style={{ position: "absolute", top: 14, right: 14, display: "flex", alignItems: "center", gap: 6 }}>
+        <div role="group" aria-label="Time of day" style={{ ...panelStyle, display: "flex", gap: 5, padding: 5, borderRadius: 6 }}>
           <button style={gelBtn(!night)} aria-pressed={!night} onClick={() => setNight(false)}>☀ Day</button>
           <button style={gelBtn(night)} aria-pressed={night} onClick={() => setNight(true)}>🌙 Night</button>
         </div>
-
         <div style={{ ...panelStyle, display: "flex", padding: 5, borderRadius: 6 }}>
-          <button style={gelBtn(false, true)} onClick={exitSpace}>
-            Exit Space
-          </button>
+          <button style={gelBtn(false, true)} onClick={exitSpace}>Exit Space</button>
         </div>
       </div>
 
-      <div
-        style={{
-          ...panelStyle,
-          position: "absolute",
-          bottom: 14,
-          left: "50%",
-          transform: "translateX(-50%)",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          gap: 5,
-          padding: 6,
-          borderRadius: 8,
-          maxWidth: "calc(100% - 24px)",
-          pointerEvents: "none",
-        }}
-      >
+      <div style={{ ...panelStyle, position: "absolute", bottom: 14, left: "50%", transform: "translateX(-50%)", display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 5, padding: 6, borderRadius: 8, maxWidth: "calc(100% - 24px)", pointerEvents: "none" }}>
         <button style={gelBtn(walk)} aria-pressed={walk} onClick={toggleWalk}>🚶 Walk mode</button>
         <button style={gelBtn(false)} onClick={() => handleZoom(1.35)} aria-label="Zoom out">−</button>
         <button style={gelBtn(false)} onClick={() => handleZoom(0.72)} aria-label="Zoom in">+</button>

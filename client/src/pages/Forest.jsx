@@ -5,6 +5,7 @@ import { OrbitControls, Html, Instances, Instance, Stars } from "@react-three/dr
 import { useNavigate } from "react-router-dom";
 import { AvatarController } from "../components/AvatarPlayer";
 import { spacePath } from "../utils/spaceMaps";
+import { useProximityQuiz, QuizMarkers, QuizHud, ResultScreenshot } from "../components/ProximityQuiz";
 
 const MIN_DIST = 4;
 const MAX_DIST = 120;
@@ -908,9 +909,12 @@ const LABELS = [
 ];
 
 /* Classic yellow tooltip-style in-world labels */
-function Label({ t, p }) {
+// too far from walkable ground for a student to ever reach the circle
+const NO_QUIZ = ["Log Cabin", "Pond"];
+
+function Label({ t, p, canAdd, onAdd }) {
   return (
-    <Html position={p} center distanceFactor={26} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+    <Html position={p} center distanceFactor={26} zIndexRange={[10, 0]} style={{ pointerEvents: canAdd ? "auto" : "none" }}>
       <div
         style={{
           background: "#ffffe1",
@@ -921,13 +925,25 @@ function Label({ t, p }) {
           fontWeight: 700,
           border: "1px solid #000",
           whiteSpace: "nowrap",
-          pointerEvents: "none",
           userSelect: "none",
           fontFamily: y2k.font,
           boxShadow: "2px 2px 0 rgba(0,0,0,0.45)",
         }}
       >
         {t}
+        {canAdd && (
+          <button
+            type="button"
+            title={`Add quiz at ${t}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdd({ t, p });
+            }}
+            style={{ marginLeft: 4, padding: "0 4px", background: "#4a9fe8", color: "#fff", border: "1px solid #0f4a8a", borderRadius: 3, fontSize: 11, cursor: "pointer" }}
+          >
+            ➕
+          </button>
+        )}
       </div>
     </Html>
   );
@@ -996,7 +1012,7 @@ const isBlockedForest = (x, z) => {
   return false;
 };
 
-function World({ showLabels }) {
+function World({ showLabels, isAdmin, onAddSpot }) {
   const seatPeople = [
     { a: 0.5, person: { shirt: "#ff7a6b", hair: "#2c1e16", holding: "stick", phase: 0.4 } },
     { a: 1.65, person: { shirt: "#7aa2ff", hair: "#141b24", skin: "#c68863", holding: "mug", phase: 1.5 } },
@@ -1042,7 +1058,10 @@ function World({ showLabels }) {
       <SkyBodies />
       <Fireflies />
 
-      {showLabels && LABELS.map((l) => <Label key={l.t} {...l} />)}
+      {showLabels &&
+        LABELS.map((l) => (
+          <Label key={l.t} {...l} canAdd={Boolean(isAdmin) && !NO_QUIZ.includes(l.t)} onAdd={onAddSpot} />
+        ))}
     </group>
   );
 }
@@ -1057,6 +1076,183 @@ const VIEW_BUTTONS = [
   ["forest", "Deep forest"],
 ];
 
+const EMPTY_RESULTS = { score: 0, total: 0, history: [], ended: false };
+
+function getUserId() {
+  try {
+    const part = localStorage.getItem("token").split(".")[1];
+    const p = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return p.id || p._id || p.userId || p.sub || "guest";
+  } catch {
+    return "guest";
+  }
+}
+
+function useQuizResults(spaceKey, zones) {
+  const storageKey = `metastorm_quiz_results_${spaceKey}_${getUserId()}_forest`;
+  const [results, setResults] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey)) || EMPTY_RESULTS;
+    } catch {
+      return EMPTY_RESULTS;
+    }
+  });
+  const [show, setShow] = useState(false);
+
+  // A "round" is every question not closed by an earlier End Quiz / Reset.
+  const done = results.done || [];
+  const roundZones = zones.filter((q) => !done.includes(q._id));
+  const total = results.ended ? results.size || 0 : roundZones.length;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(results));
+    } catch {}
+  }, [results, storageKey]);
+
+  // A new question placed after the quiz ended starts a fresh round.
+  useEffect(() => {
+    if (!results.ended) return;
+    const seen = results.seen || results.history.map((h) => h.id);
+    if (zones.some((q) => !seen.includes(q._id))) {
+      setResults({ ...EMPTY_RESULTS, done: seen });
+      setShow(false);
+    }
+  }, [zones, results]);
+
+  const record = (zone, choice, isCorrect) => {
+    setResults((prev) => {
+      if (prev.ended || prev.history.some((h) => h.id === zone._id)) return prev;
+      const right = typeof zone.correct === "number" ? zone.options[zone.correct] : zone.correctAnswer;
+      const entry = {
+        id: zone._id,
+        question: zone.question,
+        selected: zone.options[choice],
+        correct: isCorrect ? zone.options[choice] : right || "—",
+        isCorrect,
+      };
+      return { ...prev, score: prev.score + (isCorrect ? 1 : 0), total: prev.total + 1, history: [...prev.history, entry] };
+    });
+  };
+
+  const end = () => {
+    setResults((prev) => ({ ...prev, ended: true, seen: zones.map((q) => q._id), size: roundZones.length }));
+    setShow(true);
+  };
+
+  const reset = () => {
+    const ids = zones.map((q) => q._id);
+    setResults({ ...EMPTY_RESULTS, ended: true, cleared: true, seen: ids, done: ids, size: 0 });
+    setShow(false);
+  };
+
+  return { results, show, setShow, roundZones, total, record, end, reset };
+}
+
+function AddQuizForm({ spot, add, onClose }) {
+  const [question, setQuestion] = useState("");
+  const [options, setOptions] = useState(["", "", "", ""]);
+  const [correct, setCorrect] = useState(0);
+  const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+  const stop = (e) => e.stopPropagation(); // typing must not move the avatar
+
+  const save = async () => {
+    const opts = options.map((o) => o.trim());
+    if (!question.trim() || opts.some((o) => !o)) return setMsg("Fill the question and all 4 options.");
+    setSaving(true);
+    try {
+      await add({ question: question.trim(), options: opts, correct, correctAnswer: opts[correct], x: spot.p[0], z: spot.p[2] });
+      onClose();
+    } catch (e) {
+      setMsg(e.message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div onKeyDown={stop} onKeyUp={stop} style={{ ...panelStyle, position: "absolute", top: 90, left: "50%", transform: "translateX(-50%)", width: 310, padding: 12, zIndex: 40, display: "grid", gap: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <strong>Add quiz at {spot.t}</strong>
+        <button style={gelBtn(false, true)} onClick={onClose}>✕</button>
+      </div>
+      <input placeholder="Question" value={question} onChange={(e) => setQuestion(e.target.value)} />
+      {options.map((o, i) => (
+        <label key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="radio" checked={correct === i} onChange={() => setCorrect(i)} />
+          <input
+            style={{ flex: 1 }}
+            placeholder={`Option ${i + 1}`}
+            value={o}
+            onChange={(e) => setOptions(options.map((old, j) => (j === i ? e.target.value : old)))}
+          />
+        </label>
+      ))}
+      <div>Select the circle next to the correct option.</div>
+      <button style={gelBtn(true)} disabled={saving} onClick={save}>Place quiz here</button>
+      {msg && <span>{msg}</span>}
+    </div>
+  );
+}
+
+// Keeps the current question while you stand near it; otherwise picks an unanswered one first,
+// so an old question at the same label can't hide a new one.
+function useNearQuestion(quiz, zones, results) {
+  const [nearId, setNearId] = useState(null);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const p = quiz.playerRef.current;
+      const inRange = quiz.walking ? zones.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) <= 3) : [];
+      const fresh = inRange.find((q) => !results.history.some((h) => h.id === q._id));
+      setNearId((current) => (inRange.some((q) => q._id === current) ? current : fresh?._id ?? null));
+    }, 200);
+    return () => clearInterval(t);
+  }, [quiz, zones, results]);
+  return zones.find((q) => q._id === nearId);
+}
+
+function QuizPanel({ quiz, state }) {
+  const { results, show, setShow, roundZones, total, record, end, reset } = state;
+  const pct = total > 0 ? Math.round((results.score / total) * 100) : 0;
+  const found = useNearQuestion(quiz, roundZones, results);
+  const near = results.ended ? undefined : found;
+
+  return (
+    <div style={{ position: "absolute", top: 116, right: 14, zIndex: 35, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, maxWidth: "min(320px, calc(100vw - 28px))" }}>
+      <div style={{ ...panelStyle, padding: "6px 10px", display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontWeight: 700, fontSize: 12 }}>Score: {results.score}/{total}</span>
+        <button style={gelBtn(show)} onClick={() => setShow((v) => !v)}>
+          {show ? "Hide Results" : "Results"}
+        </button>
+        {!results.ended && (
+          <button style={gelBtn(false, true)} onClick={end}>End Quiz</button>
+        )}
+      </div>
+
+      <QuizHud quiz={{ ...quiz, near }} onAnswer={record} results={results} />
+
+      {show && (
+        <div style={{ ...panelStyle, width: 280, maxWidth: "100%", maxHeight: 280, overflowY: "auto", padding: 12, display: "grid", gap: 6, boxSizing: "border-box" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong>{results.ended ? "Final Quiz Score" : "Quiz Progress"}</strong>
+            <button style={gelBtn(false, true)} onClick={reset}>Reset</button>
+          </div>
+          <b>{results.score} / {total} ({pct}%)</b>
+          <ResultScreenshot results={results} total={total} title="Forest Camp - Quiz Result" />
+          {results.history.length === 0 && <div>No questions attempted yet.</div>}
+          {results.history.map((h, i) => (
+            <div key={h.id} style={{ borderTop: "1px solid rgba(15,74,138,0.2)", paddingTop: 5, fontSize: 11 }}>
+              <b>{i + 1}. {h.question} {h.isCorrect ? "✅" : "❌"}</b>
+              <div>Your answer: {h.selected}</div>
+              {!h.isCorrect && <div>Correct: {h.correct}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Forest({ space }) {
   const navigate = useNavigate();
   const api = useRef(null);
@@ -1065,6 +1261,12 @@ export default function Forest({ space }) {
   const [labels, setLabels] = useState(true);
   const [activeView, setActiveView] = useState("overview");
   const [walk, setWalk] = useState(Boolean(space));
+
+  const playerRef = useRef({ x: 0, z: 6 });
+  const spaceId = space?._id || space?.id || space?.code;
+  const quiz = useProximityQuiz(spaceId, playerRef, walk);
+  const quizState = useQuizResults(spaceId || "default", quiz.zones);
+  const [addSpot, setAddSpot] = useState(null);
 
   const exitSpace = () => navigate("/dashboard");
 
@@ -1103,7 +1305,7 @@ export default function Forest({ space }) {
 
         <SkyCtx.Provider value={mix}>
           <DayNight night={night} mix={mix} />
-          <World showLabels={labels} />
+          <World showLabels={labels} isAdmin={quiz.isAdmin} onAddSpot={setAddSpot} />
         </SkyCtx.Provider>
 
         <OrbitControls
@@ -1123,6 +1325,12 @@ export default function Forest({ space }) {
           touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
         <Rig apiRef={api} />
+        {/* lift each circle to the terrain height */}
+        {quizState.roundZones.map((q) => (
+          <group key={q._id} position={[0, heightAt(q.x, q.z), 0]}>
+            <QuizMarkers zones={[q]} results={quizState.results} />
+          </group>
+        ))}
 
         <AvatarController
           enabled={walk}
@@ -1132,10 +1340,14 @@ export default function Forest({ space }) {
           speed={10}
           bounds={{ minX: -54, maxX: 54, minZ: -54, maxZ: 54 }}
           isBlocked={isBlockedForest}
+          onMove={(x, z) => { playerRef.current = { x, z }; }}
           getHeight={heightAt}
           groundHeight={heightAt}
         />
       </Canvas>
+
+      <QuizPanel quiz={quiz} state={quizState} />
+      {addSpot && <AddQuizForm key={addSpot.t} spot={addSpot} add={quiz.add} onClose={() => setAddSpot(null)} />}
 
       {/* Top-left title window */}
       <div

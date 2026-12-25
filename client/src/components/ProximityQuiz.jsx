@@ -62,8 +62,12 @@ export function useProximityQuiz(spaceId, playerRef, walking) {
   };
 }
 
-export function QuizMarkers({ zones }) {
-  return zones.map((q) => (
+const wasAnswered = (results, id) => Boolean(results?.history.some((h) => h.id === id));
+
+export function QuizMarkers({ zones, results }) {
+  // no circles once the quiz is ended or reset, or for answered questions
+  if (results?.ended) return null;
+  return zones.filter((q) => !wasAnswered(results, q._id)).map((q) => (
     <group key={q._id} position={[q.x, 0, q.z]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
         <ringGeometry args={[RADIUS - 0.15, RADIUS, 48]} />
@@ -74,6 +78,66 @@ export function QuizMarkers({ zones }) {
       </Html>
     </group>
   ));
+}
+
+function saveResultImage(results, total, title = "Grand Event & Conference Hall - Quiz Result") {
+  const W = 900, PAD = 40;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const rows = [];
+
+  const add = (text, size = 20, color = "#10243e", bold = false) => {
+    const font = `${bold ? "700 " : ""}${size}px Tahoma, Verdana, sans-serif`;
+    ctx.font = font;
+    const push = (t) => rows.push({ text: t, font, color, h: size * 1.5 });
+    let line = "";
+    for (const ch of String(text)) {
+      if (line && ctx.measureText(line + ch).width > W - PAD * 2) {
+        const cut = line.lastIndexOf(" ");
+        push(cut > 0 ? line.slice(0, cut) : line);
+        line = cut > 0 ? line.slice(cut + 1) : "";
+      }
+      line += ch;
+    }
+    push(line);
+  };
+
+  const pct = total > 0 ? Math.round((results.score / total) * 100) : 0;
+  add(title, 30, "#0f4a8a", true);
+  add(`Final Score: ${results.score} / ${total} (${pct}%)`, 26, "#10243e", true);
+  add(new Date().toLocaleString(), 16, "#3d5e86");
+  results.history.forEach((h, i) => {
+    add(" ", 10);
+    add(`${i + 1}. ${h.question}`, 20, "#10243e", true);
+    add(`Your answer: ${h.selected} (${h.isCorrect ? "Correct" : "Wrong"})`, 18, h.isCorrect ? "#1d7a3e" : "#c42a14");
+    if (!h.isCorrect) add(`Correct answer: ${h.correct}`, 18);
+  });
+
+  canvas.width = W;
+  canvas.height = rows.reduce((sum, r) => sum + r.h, PAD * 2);
+  ctx.fillStyle = "#f7fbff";
+  ctx.fillRect(0, 0, W, canvas.height);
+  ctx.textBaseline = "top";
+  let y = PAD;
+  rows.forEach((r) => {
+    ctx.font = r.font;
+    ctx.fillStyle = r.color;
+    ctx.fillText(r.text, PAD, y);
+    y += r.h;
+  });
+
+  const link = document.createElement("a");
+  link.download = `quiz-result-${Date.now()}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
+export function ResultScreenshot({ results, total, title }) {
+  const complete = results.ended || (total > 0 && results.total >= total);
+  if (!complete || results.cleared) return null;
+  return (
+    <button onClick={() => saveResultImage(results, total, title)}>📸 Save result screenshot</button>
+  );
 }
 
 const box = {
@@ -195,23 +259,33 @@ function AdminPanel({ quiz }) {
   );
 }
 
-function QuestionCard({ q, answer, onAnswer }) {
+function QuestionCard({ q, answer, onAnswer, locked }) {
   const [result, setResult] = useState("");
+  const [sent, setSent] = useState(false);
+
+  // answered on an earlier visit: don't show it again
+  if (locked && !sent) return null;
+
   const submit = async (i) => {
+    if (sent) return;
+    setSent(true);
     try {
       const { correct } = await answer(q._id, i);
-      setResult(correct ? "✅ Correct!" : "❌ Wrong, try again.");
+      setResult(correct ? "✅ Correct!" : "❌ Wrong. No more attempts.");
       onAnswer?.(q, i, correct);
     } catch (e) {
+      setSent(false); // request failed, so it doesn't count as an attempt
       setResult(e.message);
     }
   };
+
   return (
     <div style={box}>
       <b>{q.question}</b>
       {q.options.map((o, i) => (
         <button
           key={i}
+          disabled={sent}
           onClick={(e) => {
             e.currentTarget.blur();
             submit(i);
@@ -225,7 +299,7 @@ function QuestionCard({ q, answer, onAnswer }) {
   );
 }
 
-export function QuizHud({ quiz, onAnswer }) {
+export function QuizHud({ quiz, onAnswer, results }) {
   return (
     <>
       {quiz.isAdmin && <AdminPanel quiz={quiz} />}
@@ -235,6 +309,7 @@ export function QuizHud({ quiz, onAnswer }) {
           q={quiz.near}
           answer={quiz.answer}
           onAnswer={onAnswer}
+          locked={wasAnswered(results, quiz.near._id)}
         />
       )}
     </>
